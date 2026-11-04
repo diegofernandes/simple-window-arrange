@@ -1,0 +1,130 @@
+import CoreGraphics
+import XCTest
+@testable import ZoneKit
+
+final class GeometryTests: XCTestCase {
+    func testFrameAppliesFullGapAtEdgesAndHalfGapBetweenZones() {
+        let area = CGRect(x: 0, y: 25, width: 3000, height: 1000)
+        let zones = Presets.columns(2)
+
+        let left = Geometry.frame(for: zones[0], in: area, gap: 10)
+        let right = Geometry.frame(for: zones[1], in: area, gap: 10)
+
+        XCTAssertEqual(left, CGRect(x: 10, y: 35, width: 1485, height: 980))
+        XCTAssertEqual(right, CGRect(x: 1505, y: 35, width: 1485, height: 980))
+        // Espaço entre as janelas igual ao gap.
+        XCTAssertEqual(right.minX - left.maxX, 10)
+    }
+
+    func testFrameWithoutGapCoversWholeArea() {
+        let area = CGRect(x: 100, y: 0, width: 2560, height: 1440)
+        let full = Geometry.frame(for: Zone(x: 0, y: 0, width: 1, height: 1), in: area, gap: 0)
+        XCTAssertEqual(full, area)
+    }
+
+    func testZoneIndexPrefersSmallestOverlappingZone() {
+        let big = Zone(x: 0, y: 0, width: 1, height: 1)
+        let small = Zone(x: 0.4, y: 0.4, width: 0.2, height: 0.2)
+        XCTAssertEqual(Geometry.zoneIndex(at: CGPoint(x: 0.5, y: 0.5), in: [big, small]), 1)
+        XCTAssertEqual(Geometry.zoneIndex(at: CGPoint(x: 0.1, y: 0.1), in: [big, small]), 0)
+        XCTAssertNil(Geometry.zoneIndex(at: CGPoint(x: 0.1, y: 0.1), in: [small]))
+    }
+
+    func testUnionSpansZones() {
+        let zones = Presets.columns(4)
+        XCTAssertEqual(Geometry.union([zones[1], zones[2]]), CGRect(x: 0.25, y: 0, width: 0.5, height: 1))
+        XCTAssertNil(Geometry.union([]))
+    }
+
+    func testFlipYIsItsOwnInverse() {
+        let r = CGRect(x: 10, y: 20, width: 300, height: 400)
+        let flipped = Geometry.flipY(r, primaryScreenHeight: 1000)
+        XCTAssertEqual(flipped, CGRect(x: 10, y: 580, width: 300, height: 400))
+        XCTAssertEqual(Geometry.flipY(flipped, primaryScreenHeight: 1000), r)
+    }
+
+    func testSplit() {
+        let parts = Geometry.split(Zone(x: 0.5, y: 0, width: 0.5, height: 1), axis: .horizontal, parts: 2)
+        XCTAssertEqual(parts.map(\.rect), [
+            CGRect(x: 0.5, y: 0, width: 0.5, height: 0.5),
+            CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5),
+        ])
+    }
+
+    func testBestMatchingZone() {
+        let zones = Presets.columns(3)
+        let windowRect = CGRect(x: 0.35, y: 0.02, width: 0.3, height: 0.95)
+        XCTAssertEqual(Geometry.bestMatchingZoneIndex(for: windowRect, in: zones), 1)
+    }
+}
+
+final class GridTests: XCTestCase {
+    func testDragSnapsToCells() {
+        let grid = GridSpec(columns: 4, rows: 2)
+        let zone = grid.zone(from: CGPoint(x: 0.3, y: 0.1), to: CGPoint(x: 0.6, y: 0.9))
+        XCTAssertEqual(zone.rect, CGRect(x: 0.25, y: 0, width: 0.5, height: 1))
+    }
+
+    func testReverseDragAndMinimumOneCell() {
+        let grid = GridSpec(columns: 10, rows: 10)
+        let zone = grid.zone(from: CGPoint(x: 0.55, y: 0.55), to: CGPoint(x: 0.55, y: 0.55))
+        XCTAssertEqual(zone.width, 0.1, accuracy: 1e-9)
+        XCTAssertEqual(zone.height, 0.1, accuracy: 1e-9)
+
+        let reversed = grid.zone(from: CGPoint(x: 0.9, y: 0.9), to: CGPoint(x: 0.1, y: 0.1))
+        XCTAssertEqual(reversed.x, 0.1, accuracy: 1e-9)
+        XCTAssertEqual(reversed.width, 0.8, accuracy: 1e-9)
+    }
+
+    func testOutOfBoundsDragIsClamped() {
+        let grid = GridSpec(columns: 2, rows: 2)
+        let zone = grid.zone(from: CGPoint(x: -0.5, y: -0.5), to: CGPoint(x: 1.5, y: 1.5))
+        XCTAssertEqual(zone.rect, CGRect(x: 0, y: 0, width: 1, height: 1))
+    }
+}
+
+final class ModelTests: XCTestCase {
+    func testPresetsStayInsideScreen() {
+        for preset in Presets.all {
+            XCTAssertFalse(preset.zones.isEmpty, preset.name)
+            for z in preset.zones {
+                XCTAssertGreaterThanOrEqual(z.x, 0, preset.name)
+                XCTAssertGreaterThanOrEqual(z.y, 0, preset.name)
+                XCTAssertLessThanOrEqual(z.x + z.width, 1 + 1e-9, preset.name)
+                XCTAssertLessThanOrEqual(z.y + z.height, 1 + 1e-9, preset.name)
+            }
+        }
+    }
+
+    func testReadingOrder() {
+        let layout = Layout(name: "t", zones: Presets.grid(columns: 2, rows: 2).reversed())
+        let ordered = layout.orderedZones.map { CGPoint(x: $0.x, y: $0.y) }
+        XCTAssertEqual(ordered, [CGPoint(x: 0, y: 0), CGPoint(x: 0.5, y: 0),
+                                 CGPoint(x: 0, y: 0.5), CGPoint(x: 0.5, y: 0.5)])
+    }
+
+    func testLayoutForScreenFallsBackToDefault() {
+        var config = AppConfig.default
+        let second = config.layouts[1]
+        XCTAssertEqual(config.layout(forScreen: "x")?.id, config.layouts[0].id)
+        config.screenAssignments["x"] = second.id
+        XCTAssertEqual(config.layout(forScreen: "x")?.id, second.id)
+    }
+
+    func testConfigRoundTripsThroughDisk() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("config.json")
+        let store = ConfigStore(url: url)
+        var config = AppConfig.default
+        config.gap = 14
+        config.dragModifier = .control
+        try store.save(config)
+        XCTAssertEqual(store.load(), config)
+    }
+
+    func testMissingConfigLoadsDefault() {
+        let store = ConfigStore(url: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString).json"))
+        XCTAssertEqual(store.load().layouts.count, Presets.all.count)
+    }
+}

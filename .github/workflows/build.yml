@@ -1,0 +1,29 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Versão do Swift
+        run: swift --version
+
+      - name: Testes (ZoneKit)
+        run: swift test
+
+      - name: Montar o app (universal)
+        run: UNIVERSAL=1 scripts/build-app.sh
+
+      - name: Compactar
+        run: cd build && ditto -c -k --keepParent "Simple Window Arrange.app" SimpleWindowArrange.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SimpleWindowArrange
+          path: build/SimpleWindowArrange.zip

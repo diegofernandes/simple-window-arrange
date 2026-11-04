@@ -1,3 +1,54 @@
 # Simple Window Arrange
 
-App nativo para macOS que organiza janelas em zonas pré-definidas em monitores grandes.
+App nativo para macOS que organiza janelas em **zonas** que você define, pensado para monitores
+grandes (ultrawide, 4K, 5K). Fica na barra de menus.
+
+## Como usar
+
+1. Abra o app. Ele pede permissão de **Acessibilidade** (Ajustes do Sistema → Privacidade e
+   Segurança → Acessibilidade). Sem ela não é possível mover janelas de outros apps.
+2. Clique no ícone na barra de menus → **Editar layouts…** para escolher um layout pronto ou
+   desenhar o seu, e para definir qual layout cada monitor usa.
+3. Encaixe janelas:
+   - **Arrastando:** comece a arrastar uma janela pela barra de título e segure **⌥ Option**.
+     As zonas aparecem; solte o mouse sobre a zona desejada. Segure **⇧ Shift** também para
+     ocupar várias zonas de uma vez (da primeira zona em que passou até a atual).
+   - **Teclado:**
+
+| Atalho | Ação |
+|---|---|
+| ⌃⌥1 … ⌃⌥9 | Janela em foco vai para a zona N (números mostrados no editor) |
+| ⌃⌥← / ⌃⌥→ | Zona anterior / seguinte (passa para o próximo monitor no fim) |
+| ⌃⌥⇧← / ⌃⌥⇧→ | Mover para o monitor vizinho, na zona equivalente |
+| ⌃⌥↩ | Ocupar a tela inteira |
+
+### Editor de layouts
+
+- Arraste sobre a área de desenho para criar uma zona alinhada à grade (colunas e linhas ajustáveis).
+- Clique numa zona para selecioná-la; use **Dividir ⇆ / ⇅** ou **Remover zona**.
+- Zonas podem se sobrepor: no arraste, vale a menor zona sob o cursor.
+- Ajuste o **espaçamento** entre janelas e a **tecla** usada no arraste.
+
+A configuração fica em `~/Library/Application Support/SimpleWindowArrange/config.json`.
+
+## Compilar
+
+Requer macOS 13+ e Xcode 15+ (ou as Command Line Tools com Swift 5.9+).
+
+```sh
+swift test                 # testes da lógica de zonas
+scripts/build-app.sh       # gera "build/Simple Window Arrange.app"
+open "build/Simple Window Arrange.app"
+```
+
+Cada build do GitHub Actions também publica o `.app` compactado como artefato.
+
+> Como o app é assinado ad hoc, o macOS pode pedir a permissão de Acessibilidade novamente
+> depois de recompilar. Se o encaixe parar de funcionar, remova e adicione o app de novo na lista
+> de Acessibilidade.
+
+## Estrutura
+
+- `Sources/ZoneKit` — modelo, geometria, presets e persistência (sem AppKit, com testes).
+- `Sources/SimpleWindowArrange` — app: barra de menus, Accessibility API, atalhos, overlay e editor.
+- `docs/PLANO.md` — plano, decisões de arquitetura e próximos passos.
