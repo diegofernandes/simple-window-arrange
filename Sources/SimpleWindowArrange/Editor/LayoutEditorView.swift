@@ -4,7 +4,7 @@ import SwiftUI
 import ZoneKit
 
 /// Informações de uma tela para exibição no editor (NSScreen não é ideal como estado do SwiftUI).
-struct ScreenInfo: Identifiable, Hashable {
+struct ScreenInfo: Identifiable {
     let id: String
     let name: String
     let size: CGSize
@@ -87,7 +87,7 @@ struct LayoutEditorView: View {
             Divider()
             HStack(spacing: 8) {
                 Menu {
-                    Button("Layout vazio") { addLayout(Layout(name: "Novo layout", zones: [])) }
+                    Button("Layout vazio") { addLayout(ZoneKit.Layout(name: "Novo layout", zones: [])) }
                     Divider()
                     ForEach(Presets.all) { preset in
                         Button(preset.name) { addLayout(preset.makeLayout()) }
@@ -215,7 +215,7 @@ struct LayoutEditorView: View {
 
     // MARK: - Ações
 
-    private func addLayout(_ layout: Layout) {
+    private func addLayout(_ layout: ZoneKit.Layout) {
         state.config.layouts.append(layout)
         selectedLayoutID = layout.id
         selectedZoneID = nil
@@ -224,7 +224,7 @@ struct LayoutEditorView: View {
     private func duplicateSelected() {
         guard let index = layoutIndex else { return }
         let original = state.config.layouts[index]
-        let copy = Layout(name: original.name + " (cópia)",
+        let copy = ZoneKit.Layout(name: original.name + " (cópia)",
                           zones: original.zones.map { Zone(x: $0.x, y: $0.y, width: $0.width, height: $0.height) })
         addLayout(copy)
     }
