@@ -114,10 +114,10 @@ final class DragSnapController {
     private func mouseUp() {
         defer { reset() }
         guard windowIsMoving, let candidate, let target else { return }
-        let frame = state.targetFrame(forNormalized: target.rect, on: target.screen)
+        let state = self.state
         // Pequeno atraso: deixa o sistema terminar o arraste antes de reposicionar.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-            candidate.window.setFrame(frame)
+            state.place(candidate.window, normalized: target.rect, on: target.screen)
         }
     }
 

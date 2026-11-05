@@ -27,6 +27,9 @@ grandes (ultrawide, 4K, 5K). Fica na barra de menus.
 - Arraste sobre a área de desenho para criar uma zona alinhada à grade (colunas e linhas ajustáveis).
 - Clique numa zona para selecioná-la; use **Dividir ⇆ / ⇅** ou **Remover zona**.
 - Zonas podem se sobrepor: no arraste, vale a menor zona sob o cursor.
+- Alguns apps têm largura ou altura mínima maior que a zona. Nesse caso a janela fica maior que a
+  zona, alinhada à borda externa dela, e nunca sai do monitor. Apps de tamanho fixo menores que a
+  zona (como os Ajustes do Sistema) ficam centralizados nela.
 - Ajuste o **espaçamento** entre janelas e a **tecla** usada no arraste.
 
 A configuração fica em `~/Library/Application Support/SimpleWindowArrange/config.json`.
@@ -40,6 +43,9 @@ swift test                 # testes da lógica de zonas
 scripts/build-app.sh       # gera "build/Simple Window Arrange.app"
 open "build/Simple Window Arrange.app"
 ```
+
+> Num Xcode recém-instalado, `swift test` pode falhar com `SIGSEGV` dentro do XCTest. Rode
+> `sudo xcodebuild -runFirstLaunch` uma vez e tente de novo.
 
 Cada build do GitHub Actions também publica o `.app` compactado como artefato.
 

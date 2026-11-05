@@ -89,6 +89,37 @@ public enum Geometry {
         }
     }
 
+    /// Posição para uma janela de tamanho `size` (o tamanho que o app de fato aceitou) encaixada
+    /// em `target`, sem sair de `bounds` (a área útil do monitor).
+    /// Se a janela tiver o tamanho da zona, fica na origem da zona. Se for menor (app de tamanho
+    /// fixo, como os Ajustes do Sistema), fica centralizada na zona em cada eixo. Se for maior (largura ou altura mínima
+    /// do app), cresce para dentro da tela: alinha à borda externa da zona (a direita, se a zona
+    /// está na metade direita do monitor; senão a esquerda; idem para cima/baixo) e depois é
+    /// empurrada para dentro de `bounds`.
+    public static func fit(_ size: CGSize, into target: CGRect, within bounds: CGRect) -> CGRect {
+        func axis(length: CGFloat, zoneMin: CGFloat, zoneMax: CGFloat, zoneMid: CGFloat,
+                  boundsMin: CGFloat, boundsMax: CGFloat, boundsMid: CGFloat) -> CGFloat {
+            let zoneLength = zoneMax - zoneMin
+            var origin = zoneMin
+            if length > zoneLength + 0.5 {
+                // Maior que a zona: alinha à borda externa.
+                if zoneMid > boundsMid { origin = zoneMax - length }
+            } else if length < zoneLength - 0.5 {
+                // Menor que a zona (app de tamanho fixo): centraliza neste eixo.
+                origin = (zoneMin + (zoneLength - length) / 2).rounded()
+            }
+            // Mantém dentro do monitor; se nem o monitor comporta, prende no início.
+            origin = min(origin, boundsMax - length)
+            origin = max(origin, boundsMin)
+            return origin
+        }
+        let x = axis(length: size.width, zoneMin: target.minX, zoneMax: target.maxX, zoneMid: target.midX,
+                     boundsMin: bounds.minX, boundsMax: bounds.maxX, boundsMid: bounds.midX)
+        let y = axis(length: size.height, zoneMin: target.minY, zoneMax: target.maxY, zoneMid: target.midY,
+                     boundsMin: bounds.minY, boundsMax: bounds.maxY, boundsMid: bounds.midY)
+        return CGRect(origin: CGPoint(x: x, y: y), size: size)
+    }
+
     /// Índice da zona que melhor corresponde a um retângulo (por exemplo, o quadro atual de uma
     /// janela já normalizado). Usa a maior área de interseção relativa.
     public static func bestMatchingZoneIndex(for r: CGRect, in zones: [Zone]) -> Int? {
