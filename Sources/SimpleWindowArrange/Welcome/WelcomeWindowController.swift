@@ -31,10 +31,16 @@ final class WelcomeModel: ObservableObject {
 
     private var timer: Timer?
     private var suggested = false
+    private var stateChanges: AnyCancellable?
 
     init(state: AppState, permissionOnly: Bool) {
         self.state = state
         self.permissionOnly = permissionOnly
+        // As telas leem a configuração através deste modelo; repassa as mudanças dela para que
+        // rótulos e miniaturas atualizem ao escolher um layout.
+        stateChanges = state.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
     }
 
     func startPolling() {

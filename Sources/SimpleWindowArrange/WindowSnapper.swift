@@ -16,6 +16,10 @@ final class WindowSnapper {
     func snapFocused(toZoneNumber number: Int) {
         guard case let (window, _, screen)? = focusedWindow(),
               let layout = state.layout(for: screen) else { return }
+        guard !layout.zones.isEmpty else {
+            feedback.report(.emptyLayout(layout: layout, screen: screen))
+            return
+        }
         guard layout.zones.indices.contains(number - 1) else {
             feedback.report(.noSuchZone(requested: number, layout: layout, screen: screen))
             return
