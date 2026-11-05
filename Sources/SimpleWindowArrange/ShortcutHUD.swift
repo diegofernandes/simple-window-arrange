@@ -279,14 +279,19 @@ struct HUDView: View {
                 .frame(width: size.width, height: size.height)
                 .opacity(content.isError ? 0.6 : 1)
             VStack(spacing: 2) {
+                // Altura fixa por monitor: título sempre em uma linha e subtítulo sempre com
+                // duas linhas reservadas (texto no topo, reticências se passar). Só a miniatura
+                // muda a altura, de um monitor para outro.
                 Text(content.title)
                     .font(.system(size: 17, weight: .semibold))
-                if !content.subtitle.isEmpty {
-                    Text(content.subtitle)
-                        .font(.system(size: 13))
-                        .foregroundColor(.white.opacity(0.65))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                Text(content.subtitle.isEmpty ? " " : content.subtitle)
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.65))
+                    .lineLimit(2, reservesSpace: true)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .top)
             }
             .multilineTextAlignment(.center)
         }
