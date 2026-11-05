@@ -91,16 +91,22 @@ public enum Geometry {
 
     /// Posição para uma janela de tamanho `size` (o tamanho que o app de fato aceitou) encaixada
     /// em `target`, sem sair de `bounds` (a área útil do monitor).
-    /// Se a janela couber na zona, fica na origem da zona. Se for maior (largura ou altura mínima
+    /// Se a janela tiver o tamanho da zona, fica na origem da zona. Se for menor (app de tamanho
+    /// fixo, como os Ajustes do Sistema), fica centralizada na zona em cada eixo. Se for maior (largura ou altura mínima
     /// do app), cresce para dentro da tela: alinha à borda externa da zona (a direita, se a zona
     /// está na metade direita do monitor; senão a esquerda; idem para cima/baixo) e depois é
     /// empurrada para dentro de `bounds`.
     public static func fit(_ size: CGSize, into target: CGRect, within bounds: CGRect) -> CGRect {
         func axis(length: CGFloat, zoneMin: CGFloat, zoneMax: CGFloat, zoneMid: CGFloat,
                   boundsMin: CGFloat, boundsMax: CGFloat, boundsMid: CGFloat) -> CGFloat {
+            let zoneLength = zoneMax - zoneMin
             var origin = zoneMin
-            if length > zoneMax - zoneMin + 0.5, zoneMid > boundsMid {
-                origin = zoneMax - length
+            if length > zoneLength + 0.5 {
+                // Maior que a zona: alinha à borda externa.
+                if zoneMid > boundsMid { origin = zoneMax - length }
+            } else if length < zoneLength - 0.5 {
+                // Menor que a zona (app de tamanho fixo): centraliza neste eixo.
+                origin = (zoneMin + (zoneLength - length) / 2).rounded()
             }
             // Mantém dentro do monitor; se nem o monitor comporta, prende no início.
             origin = min(origin, boundsMax - length)

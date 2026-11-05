@@ -28,7 +28,8 @@ grandes (ultrawide, 4K, 5K). Fica na barra de menus.
 - Clique numa zona para selecioná-la; use **Dividir ⇆ / ⇅** ou **Remover zona**.
 - Zonas podem se sobrepor: no arraste, vale a menor zona sob o cursor.
 - Alguns apps têm largura ou altura mínima maior que a zona. Nesse caso a janela fica maior que a
-  zona, alinhada à borda externa dela, e nunca sai do monitor.
+  zona, alinhada à borda externa dela, e nunca sai do monitor. Apps de tamanho fixo menores que a
+  zona (como os Ajustes do Sistema) ficam centralizados nela.
 - Ajuste o **espaçamento** entre janelas e a **tecla** usada no arraste.
 
 A configuração fica em `~/Library/Application Support/SimpleWindowArrange/config.json`.

@@ -25,6 +25,7 @@ struct LayoutEditorView: View {
     @State private var grid = GridSpec(columns: 12, rows: 6)
     @State private var screens: [ScreenInfo] = ScreenInfo.current()
     @State private var previewScreenID: String?
+    @State private var confirmingClear = false
 
     init(state: AppState) {
         _state = ObservedObject(wrappedValue: state)
@@ -153,10 +154,15 @@ struct LayoutEditorView: View {
                 .help("Divide a zona selecionada em duas linhas")
             Button("Remover zona") { removeSelected(in: index) }
                 .disabled(selectedZoneID == nil)
-            Button("Limpar") {
+            Button("Limpar") { confirmingClear = true }
+                .disabled(state.config.layouts[index].zones.isEmpty)
+        }
+        .confirmationDialog(clearQuestion(for: index), isPresented: $confirmingClear, titleVisibility: .visible) {
+            Button("Remover zonas", role: .destructive) {
                 state.config.layouts[index].zones.removeAll()
                 selectedZoneID = nil
             }
+            Button("Cancelar", role: .cancel) {}
         }
 
         ZoneCanvas(zones: layout.zones,
@@ -168,6 +174,12 @@ struct LayoutEditorView: View {
         Text("Arraste na área acima para desenhar uma zona alinhada à grade. Clique numa zona para selecioná-la. Os números indicam o atalho ⌃⌥1…9.")
             .font(.callout)
             .foregroundStyle(.secondary)
+    }
+
+    private func clearQuestion(for index: Int) -> String {
+        let layout = state.config.layouts[index]
+        let count = layout.zones.count
+        return count == 1 ? "Remover a zona de \(layout.name)?" : "Remover as \(count) zonas de \(layout.name)?"
     }
 
     private var previewAspect: CGFloat {

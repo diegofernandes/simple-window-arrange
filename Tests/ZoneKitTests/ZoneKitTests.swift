@@ -84,6 +84,22 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(fitted.maxY, bounds.maxY)
     }
 
+    // Ajustes do Sistema: largura fixa de 793 pt numa metade de 828 pt.
+    func testFitCentersSmallerFixedSizeWindowInZone() {
+        let bounds = CGRect(x: 8, y: 33, width: 1664, height: 1009)
+        let rightHalf = CGRect(x: 844, y: 33, width: 828, height: 1009)
+        let fitted = Geometry.fit(CGSize(width: 793, height: 600), into: rightHalf, within: bounds)
+        XCTAssertEqual(fitted.minX, 862) // 844 + (828 - 793) / 2 = 861.5, arredondado
+        XCTAssertEqual(fitted.minY, 238) // 33 + (1009 - 600) / 2 = 237.5, arredondado
+    }
+
+    func testFitCentersOnlyOnTheAxisWhereWindowIsSmaller() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let zone = CGRect(x: 0, y: 0, width: 500, height: 800)
+        let fitted = Geometry.fit(CGSize(width: 400, height: 800), into: zone, within: bounds)
+        XCTAssertEqual(fitted.origin, CGPoint(x: 50, y: 0))
+    }
+
     func testFitWindowLargerThanScreenStartsAtScreenOrigin() {
         let bounds = CGRect(x: 10, y: 10, width: 500, height: 500)
         let zone = CGRect(x: 260, y: 10, width: 250, height: 500)
