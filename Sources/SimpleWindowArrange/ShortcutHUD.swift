@@ -252,7 +252,7 @@ struct HUDContent {
     }
 
     /// Base comum: monitor, zonas do layout (o do monitor, se não vier um) e proporção.
-    private init(screen: NSScreen?, layout: Layout?) {
+    private init(screen: NSScreen?, layout: ZoneKit.Layout?) {
         self.screen = screen
         let state = (NSApp.delegate as? AppDelegate)?.appState
         let effective = layout ?? screen.flatMap { state?.layout(for: $0) }
