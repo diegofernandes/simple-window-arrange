@@ -70,7 +70,7 @@ struct AXWindow {
         setPosition(rect.origin)
     }
 
-    private func setPosition(_ point: CGPoint) {
+    func setPosition(_ point: CGPoint) {
         var p = point
         if let value = AXValueCreate(.cgPoint, &p) {
             AXUIElementSetAttributeValue(element, kAXPositionAttribute as CFString, value)

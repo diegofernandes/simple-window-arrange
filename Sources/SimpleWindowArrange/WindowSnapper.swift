@@ -17,7 +17,7 @@ final class WindowSnapper {
               let layout = state.layout(for: screen) else { NSSound.beep(); return }
         let zones = layout.orderedZones
         guard zones.indices.contains(number - 1) else { NSSound.beep(); return }
-        window.setFrame(state.targetFrame(forNormalized: zones[number - 1].rect, on: screen))
+        state.place(window, normalized: zones[number - 1].rect, on: screen)
     }
 
     /// Avança (`step` = 1) ou recua (`step` = -1) a janela em foco pelas zonas da tela.
@@ -38,7 +38,7 @@ final class WindowSnapper {
         }
 
         if zones.indices.contains(next) {
-            window.setFrame(state.targetFrame(forNormalized: zones[next].rect, on: screen))
+            state.place(window, normalized: zones[next].rect, on: screen)
             return
         }
 
@@ -47,13 +47,13 @@ final class WindowSnapper {
         guard screens.count > 1, let idx = screens.firstIndex(of: screen) else {
             // Uma só tela: dá a volta.
             let wrapped = (next + zones.count) % zones.count
-            window.setFrame(state.targetFrame(forNormalized: zones[wrapped].rect, on: screen))
+            state.place(window, normalized: zones[wrapped].rect, on: screen)
             return
         }
         let target = screens[(idx + step + screens.count) % screens.count]
         guard let targetZones = state.layout(for: target)?.orderedZones, !targetZones.isEmpty else { return }
         let zone = step > 0 ? targetZones.first! : targetZones.last!
-        window.setFrame(state.targetFrame(forNormalized: zone.rect, on: target))
+        state.place(window, normalized: zone.rect, on: target)
     }
 
     /// Move a janela em foco para o monitor vizinho, na zona equivalente (mesma posição relativa).
@@ -67,9 +67,9 @@ final class WindowSnapper {
 
         if let zones = state.layout(for: target)?.orderedZones,
            let match = Geometry.bestMatchingZoneIndex(for: normalized, in: zones) {
-            window.setFrame(state.targetFrame(forNormalized: zones[match].rect, on: target))
+            state.place(window, normalized: zones[match].rect, on: target)
         } else {
-            window.setFrame(state.targetFrame(forNormalized: normalized, on: target))
+            state.place(window, normalized: normalized, on: target)
         }
     }
 
@@ -77,7 +77,7 @@ final class WindowSnapper {
     func fillFocused() {
         guard let window = AXWindow.focused(), let frame = window.frame,
               let screen = Screens.screen(forAXRect: frame) else { NSSound.beep(); return }
-        window.setFrame(state.targetFrame(forNormalized: CGRect(x: 0, y: 0, width: 1, height: 1), on: screen))
+        state.place(window, normalized: CGRect(x: 0, y: 0, width: 1, height: 1), on: screen)
     }
 
     private func normalizedRect(_ frame: CGRect, on screen: NSScreen) -> CGRect {

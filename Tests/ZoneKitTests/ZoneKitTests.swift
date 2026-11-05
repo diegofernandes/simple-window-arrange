@@ -51,6 +51,45 @@ final class GeometryTests: XCTestCase {
         ])
     }
 
+    // Caso real: tela 1680 de largura, terços com gap 8, Safari com largura mínima 574.
+    func testFitAlignsOversizedWindowToOuterEdgeOfRightZone() {
+        let bounds = CGRect(x: 8, y: 33, width: 1664, height: 1009) // área útil já sem o gap
+        let rightZone = CGRect(x: 1124, y: 33, width: 548, height: 1009)
+        let fitted = Geometry.fit(CGSize(width: 574, height: 1009), into: rightZone, within: bounds)
+        XCTAssertEqual(fitted.maxX, rightZone.maxX)
+        XCTAssertEqual(fitted.minX, 1098)
+        XCTAssertLessThanOrEqual(fitted.maxX, bounds.maxX)
+    }
+
+    func testFitKeepsOversizedWindowLeftAlignedInLeftAndMiddleZones() {
+        let bounds = CGRect(x: 8, y: 33, width: 1664, height: 1009)
+        let left = CGRect(x: 8, y: 33, width: 548, height: 1009)
+        let middle = CGRect(x: 564, y: 33, width: 552, height: 1009)
+        XCTAssertEqual(Geometry.fit(CGSize(width: 600, height: 1009), into: left, within: bounds).minX, 8)
+        // Zona central: centro da zona não está na metade direita, então cresce para a direita.
+        XCTAssertEqual(Geometry.fit(CGSize(width: 600, height: 1009), into: middle, within: bounds).minX, 564)
+    }
+
+    func testFitLeavesWindowThatFitsUntouched() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let zone = CGRect(x: 500, y: 400, width: 500, height: 400)
+        XCTAssertEqual(Geometry.fit(zone.size, into: zone, within: bounds), zone)
+    }
+
+    func testFitPushesTallWindowUpInsideBottomZone() {
+        let bounds = CGRect(x: 0, y: 0, width: 1000, height: 800)
+        let bottom = CGRect(x: 0, y: 400, width: 1000, height: 400)
+        let fitted = Geometry.fit(CGSize(width: 1000, height: 500), into: bottom, within: bounds)
+        XCTAssertEqual(fitted.minY, 300)
+        XCTAssertEqual(fitted.maxY, bounds.maxY)
+    }
+
+    func testFitWindowLargerThanScreenStartsAtScreenOrigin() {
+        let bounds = CGRect(x: 10, y: 10, width: 500, height: 500)
+        let zone = CGRect(x: 260, y: 10, width: 250, height: 500)
+        XCTAssertEqual(Geometry.fit(CGSize(width: 800, height: 500), into: zone, within: bounds).minX, 10)
+    }
+
     func testBestMatchingZone() {
         let zones = Presets.columns(3)
         let windowRect = CGRect(x: 0.35, y: 0.02, width: 0.3, height: 0.95)

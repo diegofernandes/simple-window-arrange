@@ -34,4 +34,16 @@ final class AppState: ObservableObject {
     func targetFrame(forNormalized rect: CGRect, on screen: NSScreen) -> CGRect {
         Geometry.frame(forNormalized: rect, in: Screens.axVisibleFrame(of: screen), gap: config.gap)
     }
+
+    /// Encaixa a janela na zona. Se o app impõe um tamanho mínimo maior que a zona, a janela
+    /// fica maior que ela, alinhada à borda externa da zona e sempre dentro do monitor.
+    func place(_ window: AXWindow, normalized rect: CGRect, on screen: NSScreen) {
+        let target = targetFrame(forNormalized: rect, on: screen)
+        window.setFrame(target)
+        guard let actual = window.frame else { return }
+        let fitted = Geometry.fit(actual.size, into: target, within: Screens.axVisibleFrame(of: screen).insetBy(dx: config.gap, dy: config.gap))
+        if abs(fitted.minX - actual.minX) > 0.5 || abs(fitted.minY - actual.minY) > 0.5 {
+            window.setPosition(fitted.origin)
+        }
+    }
 }
