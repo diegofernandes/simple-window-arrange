@@ -15,7 +15,7 @@ final class EditorUndoManager: UndoManager {
 
 /// Estado do editor de layouts: seleção e histórico de desfazer.
 /// Cada passo guarda a configuração inteira (layouts, monitores, espaçamento, tecla) e a seleção
-/// de antes; desfazer restaura as duas. Grade, seleção e monitor de pré-visualização não entram
+/// de antes; desfazer restaura as duas. Toda mudança na configuração feita no editor é um passo. Grade, seleção e monitor de pré-visualização não entram
 /// no histórico. O histórico é da janela e é apagado quando ela fecha.
 final class EditorModel: ObservableObject {
     let state: AppState
@@ -219,6 +219,12 @@ final class EditorModel: ObservableObject {
     func assign(layoutID: UUID, toScreen key: String) {
         perform("Trocar layout do monitor") {
             state.config.screenAssignments[key] = layoutID
+        }
+    }
+
+    func setShowShortcutHUD(_ show: Bool) {
+        perform("Mostrar HUD") {
+            state.config.showShortcutHUD = show
         }
     }
 
