@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var editor: EditorWindowController?
     private var trustTimer: Timer?
 
+    /// Estado do app, usado por quem não recebe o estado diretamente (ex.: o HUD).
+    var appState: AppState { state }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
@@ -20,6 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
+        snapper.feedback = ShortcutHUD(state: state)
         DefaultHotKeys.install(on: hotKeys, snapper: snapper)
         dragSnap.start()
 

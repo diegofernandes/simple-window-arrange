@@ -45,6 +45,13 @@ struct AXWindow {
         return nil
     }
 
+    /// Nome do app dono da janela (ex.: "Safari").
+    var appName: String? {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.localizedName
+    }
+
     var frame: CGRect? {
         var posRef: CFTypeRef?
         var sizeRef: CFTypeRef?

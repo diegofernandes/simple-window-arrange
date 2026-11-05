@@ -88,21 +88,30 @@ public struct AppConfig: Codable, Equatable {
     /// Espaço em pontos entre as janelas e as bordas da tela.
     public var gap: Double
     public var dragModifier: DragModifier
+    /// Mostra o HUD ao usar os atalhos ⌃⌥. Desligado, os erros voltam a tocar o som de alerta.
+    public var showShortcutHUD: Bool
+    /// A tela de boas-vindas já foi concluída.
+    public var hasCompletedOnboarding: Bool
 
     public init(layouts: [Layout],
                 screenAssignments: [String: UUID] = [:],
                 defaultLayoutID: UUID? = nil,
                 gap: Double = 8,
-                dragModifier: DragModifier = .option) {
+                dragModifier: DragModifier = .option,
+                showShortcutHUD: Bool = true,
+                hasCompletedOnboarding: Bool = false) {
         self.layouts = layouts
         self.screenAssignments = screenAssignments
         self.defaultLayoutID = defaultLayoutID ?? layouts.first?.id
         self.gap = gap
         self.dragModifier = dragModifier
+        self.showShortcutHUD = showShortcutHUD
+        self.hasCompletedOnboarding = hasCompletedOnboarding
     }
 
     private enum CodingKeys: String, CodingKey {
         case layouts, screenAssignments, defaultLayoutID, gap, dragModifier
+        case showShortcutHUD, hasCompletedOnboarding
     }
 
     /// Decodificação tolerante: campos ausentes (por exemplo, criados numa versão mais nova do
@@ -115,7 +124,9 @@ public struct AppConfig: Codable, Equatable {
                   screenAssignments: try c.decodeIfPresent([String: UUID].self, forKey: .screenAssignments) ?? [:],
                   defaultLayoutID: try c.decodeIfPresent(UUID.self, forKey: .defaultLayoutID),
                   gap: try c.decodeIfPresent(Double.self, forKey: .gap) ?? 8,
-                  dragModifier: (try? c.decodeIfPresent(DragModifier.self, forKey: .dragModifier)) ?? .option)
+                  dragModifier: (try? c.decodeIfPresent(DragModifier.self, forKey: .dragModifier)) ?? .option,
+                  showShortcutHUD: (try? c.decodeIfPresent(Bool.self, forKey: .showShortcutHUD)) ?? true,
+                  hasCompletedOnboarding: (try? c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)) ?? false)
     }
 
     public static var `default`: AppConfig {

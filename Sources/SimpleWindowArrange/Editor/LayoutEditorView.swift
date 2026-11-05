@@ -212,6 +212,8 @@ struct LayoutEditorView: View {
                     ForEach(DragModifier.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
                 .frame(maxWidth: 360)
+                Toggle("Mostrar HUD ao usar atalhos", isOn: $state.config.showShortcutHUD)
+                    .help("Mostra a zona de destino na tela ao usar ⌃⌥. Desligado, os erros tocam o som de alerta.")
             }
         }
     }

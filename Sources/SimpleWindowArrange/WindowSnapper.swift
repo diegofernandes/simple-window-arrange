@@ -3,7 +3,7 @@ import ZoneKit
 
 /// Ações de teclado sobre a janela em foco: encaixar na zona N, ir para a zona
 /// seguinte/anterior e mandar a janela para outro monitor mantendo a zona.
-/// Cada ação relata o resultado em `feedback` (som de alerta hoje, HUD na Fase 1).
+/// Cada ação relata o resultado em `feedback` (o HUD dos atalhos, ou o som de alerta).
 final class WindowSnapper {
     private let state: AppState
     var feedback: SnapFeedback = BeepFeedback()
@@ -16,9 +16,8 @@ final class WindowSnapper {
     func snapFocused(toZoneNumber number: Int) {
         guard case let (window, _, screen)? = focusedWindow(),
               let layout = state.layout(for: screen) else { return }
-        let zones = layout.orderedZones
-        guard zones.indices.contains(number - 1) else {
-            feedback.report(.noSuchZone(requested: number, available: zones.count, layoutName: layout.name))
+        guard layout.zones.indices.contains(number - 1) else {
+            feedback.report(.noSuchZone(requested: number, layout: layout, screen: screen))
             return
         }
         snap(window, to: number - 1, of: layout, on: screen)
@@ -30,7 +29,7 @@ final class WindowSnapper {
         guard case let (window, frame, screen)? = focusedWindow(),
               let layout = state.layout(for: screen) else { return }
         let zones = layout.orderedZones
-        guard !zones.isEmpty else { feedback.report(.emptyLayout(layoutName: layout.name)); return }
+        guard !zones.isEmpty else { feedback.report(.emptyLayout(layout: layout, screen: screen)); return }
         let current = Geometry.bestMatchingZoneIndex(for: normalizedRect(frame, on: screen), in: zones)
 
         let next: Int
@@ -53,8 +52,9 @@ final class WindowSnapper {
             return
         }
         let target = screens[(idx + step + screens.count) % screens.count]
-        guard let targetLayout = state.layout(for: target), !targetLayout.zones.isEmpty else {
-            feedback.report(.emptyLayout(layoutName: state.layout(for: target)?.name ?? ""))
+        guard let targetLayout = state.layout(for: target) else { return }
+        guard !targetLayout.zones.isEmpty else {
+            feedback.report(.emptyLayout(layout: targetLayout, screen: target))
             return
         }
         snap(window, to: step > 0 ? 0 : targetLayout.zones.count - 1, of: targetLayout, on: target)
@@ -65,18 +65,18 @@ final class WindowSnapper {
         let screens = Screens.orderedScreens
         guard case let (window, frame, screen)? = focusedWindow() else { return }
         guard screens.count > 1, let idx = screens.firstIndex(of: screen) else {
-            feedback.report(.noOtherScreen)
+            feedback.report(.noOtherScreen(screen: screen))
             return
         }
         let target = screens[(idx + step + screens.count) % screens.count]
         let normalized = normalizedRect(frame, on: screen)
+        let layout = state.layout(for: target)
 
-        if let layout = state.layout(for: target),
-           let match = Geometry.bestMatchingZoneIndex(for: normalized, in: layout.orderedZones) {
+        if let layout, let match = Geometry.bestMatchingZoneIndex(for: normalized, in: layout.orderedZones) {
             snap(window, to: match, of: layout, on: target)
         } else {
             state.place(window, normalized: normalized, on: target)
-            feedback.report(.movedToScreen(screenName: target.localizedName))
+            feedback.report(.moved(layout: layout, screen: target))
         }
     }
 
@@ -84,27 +84,40 @@ final class WindowSnapper {
     func fillFocused() {
         guard case let (window, _, screen)? = focusedWindow() else { return }
         state.place(window, normalized: CGRect(x: 0, y: 0, width: 1, height: 1), on: screen)
-        feedback.report(.filled(screenName: screen.localizedName))
+        feedback.report(.filled(layout: state.layout(for: screen), screen: screen))
     }
 
     // MARK: - Auxiliares
 
-    /// Janela em foco, seu quadro e a tela onde está; relata `.noFocusedWindow` se não houver.
+    /// Janela em foco, seu quadro e a tela onde está. Relata a falta de permissão ou de janela.
     private func focusedWindow() -> (AXWindow, CGRect, NSScreen)? {
+        guard AXWindow.isTrusted else {
+            feedback.report(.noPermission(screen: Screens.screenUnderMouse))
+            return nil
+        }
         guard let window = AXWindow.focused(), let frame = window.frame,
               let screen = Screens.screen(forAXRect: frame) else {
-            feedback.report(.noFocusedWindow)
+            feedback.report(.noFocusedWindow(screen: Screens.screenUnderMouse))
             return nil
         }
         return (window, frame, screen)
     }
 
-    /// Encaixa na zona de índice `index` (ordem de leitura) e relata o resultado.
+    /// Encaixa na zona de índice `index` (ordem de leitura) e relata o resultado. Se, depois de
+    /// conferido, a janela passar da zona (tamanho mínimo do app), relata também o aviso.
     private func snap(_ window: AXWindow, to index: Int, of layout: Layout, on screen: NSScreen) {
         let zones = layout.orderedZones
-        state.place(window, normalized: zones[index].rect, on: screen)
-        feedback.report(.snapped(zoneNumber: index + 1, zoneCount: zones.count,
-                                 layoutName: layout.name, screenName: screen.localizedName))
+        feedback.report(.snapped(zoneIndex: index, layout: layout, screen: screen))
+        state.place(window, normalized: zones[index].rect, on: screen) { [weak self] placed, target in
+            guard let self, Geometry.overflows(placed, target: target) else { return }
+            let windowRect = self.normalizedRect(placed, on: screen)
+            guard let neighbor = Geometry.mostCoveredZoneIndex(by: windowRect, in: zones, excluding: index) else { return }
+            let needed = placed.width > target.width + 2 ? placed.width : placed.height
+            self.feedback.report(.tooLarge(zoneIndex: index, layout: layout, screen: screen,
+                                           appName: window.appName ?? "A janela",
+                                           neededPoints: Int(needed.rounded()),
+                                           neighborIndex: neighbor, windowRect: windowRect))
+        }
     }
 
     private func normalizedRect(_ frame: CGRect, on screen: NSScreen) -> CGRect {
