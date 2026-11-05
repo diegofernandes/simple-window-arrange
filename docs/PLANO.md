@@ -32,7 +32,9 @@ Decisões principais:
 - **Swift Package sem projeto Xcode**: compila com `swift build`, o script monta o `.app`.
   Fácil de revisar e de rodar em CI.
 
-## MVP (este PR)
+## Fase 0: MVP e testes no Mac (concluída)
+
+Entregue nos PRs #1, #2 e #3 e testada no Mac do Diego, com uma Retina de 1680×1050 e um ultrawide de 5120×1440.
 
 - [x] App de barra de menus (sem ícone no Dock), pede permissão de Acessibilidade.
 - [x] 7 layouts prontos: metades, terços, foco central 1·2·1, grade 2×2, quatro colunas,
@@ -46,8 +48,28 @@ Decisões principais:
       ⌃⌥⇧←/→ (mover para outro monitor na zona equivalente), ⌃⌥↩ (tela inteira).
 - [x] Ajustes: espaçamento entre janelas e tecla modificadora do arraste.
 - [x] CI no GitHub Actions (macOS): testes + build universal + `.app` como artefato.
+- [x] Correções dos testes:
+  - Janela maior que a zona (largura mínima do app) fica alinhada à borda externa da zona e nunca sai do monitor.
+  - Janela menor que a zona (tamanho fixo) fica centralizada.
+  - Tamanho correto ao mover entre monitores: ordem tamanho → posição → tamanho, e o quadro é conferido até estabilizar.
+  - "Limpar" pede confirmação.
+  - Nota sobre `xcodebuild -runFirstLaunch`.
 
-## Próximos passos
+## Fase 1: retorno visual e primeiro uso (em andamento)
+
+Cada item é implementado depois que o design dele é entregue.
+O documento de design é a referência para textos, visual e comportamento.
+
+- [ ] **HUD dos atalhos.** É um aviso discreto na tela a cada atalho, por exemplo "Zona 2 de 3 · Terços".
+      - Nos erros ("Não há zona 7. Este layout tem 3 zonas"), substitui o som de alerta e fica sem som.
+      - Avisa quando a janela invade a zona vizinha por causa da largura mínima do app.
+      - Já existe a base: os atalhos relatam um `SnapEvent` para um `SnapFeedback`. Hoje esse relato vira só o som de alerta, e o HUD vai ser outra implementação.
+- [ ] **Desfazer/refazer (⌘Z / ⇧⌘Z) no editor.** Vale para tudo que muda zonas e layouts. A confirmação de "Limpar" continua.
+- [ ] **Tela de boas-vindas e permissão.** Explica o que o app faz, pede a permissão de Acessibilidade e mostra quando ela foi concedida, em vez de só abrir o alerta do sistema.
+- [ ] **Overlay legível em fundos claros.** As zonas durante o arraste ficam visíveis sobre qualquer papel de parede ou janela.
+- [x] Base: a configuração é lida de forma tolerante. Campos novos ou ausentes não invalidam o arquivo, então dá para adicionar opções sem perder os layouts do usuário.
+
+## Depois
 
 1. Atalhos configuráveis pelo usuário (gravar combinação de teclas).
 2. Editar zonas arrastando bordas e cantos (redimensionar sem apagar e redesenhar).
@@ -59,8 +81,8 @@ Decisões principais:
 
 ## Riscos conhecidos
 
-- Alguns apps impõem tamanho mínimo ou ignoram a Accessibility API; a janela pode não preencher
-  a zona exatamente.
+- Alguns apps impõem tamanho mínimo, ajustam o tamanho a uma grade (ex.: Terminal, por linhas e
+  colunas de texto) ou ignoram a Accessibility API; a janela pode não preencher a zona exatamente.
 - Com assinatura ad hoc, o macOS pode pedir a permissão de Acessibilidade de novo após cada build.
 - Segurar ⌥ **antes** de clicar na janela de outro app oculta o app ativo (comportamento do macOS);
   o recomendado é começar a arrastar e então pressionar ⌥.

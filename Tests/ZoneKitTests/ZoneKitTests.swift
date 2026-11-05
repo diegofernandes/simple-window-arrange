@@ -178,6 +178,18 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(store.load(), config)
     }
 
+    func testConfigWithMissingOrUnknownFieldsKeepsLayouts() throws {
+        let json = """
+        {"layouts":[{"id":"6F1C2D7E-0000-4000-8000-000000000001","name":"Meu","zones":[{"id":"6F1C2D7E-0000-4000-8000-000000000002","x":0,"y":0,"width":0.5,"height":1}]}],
+         "dragModifier":"hyper","futureField":true}
+        """
+        let config = try JSONDecoder().decode(AppConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.layouts.map(\.name), ["Meu"])
+        XCTAssertEqual(config.gap, 8)
+        XCTAssertEqual(config.dragModifier, .option)
+        XCTAssertEqual(config.defaultLayoutID, config.layouts.first?.id)
+    }
+
     func testMissingConfigLoadsDefault() {
         let store = ConfigStore(url: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString).json"))
         XCTAssertEqual(store.load().layouts.count, Presets.all.count)

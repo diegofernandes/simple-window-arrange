@@ -101,6 +101,23 @@ public struct AppConfig: Codable, Equatable {
         self.dragModifier = dragModifier
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case layouts, screenAssignments, defaultLayoutID, gap, dragModifier
+    }
+
+    /// Decodificação tolerante: campos ausentes (por exemplo, criados numa versão mais nova do
+    /// app, ou que ainda não existiam numa versão antiga) recebem o valor padrão em vez de
+    /// invalidar o arquivo inteiro e apagar os layouts do usuário.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let layouts = try c.decodeIfPresent([Layout].self, forKey: .layouts) ?? []
+        self.init(layouts: layouts,
+                  screenAssignments: try c.decodeIfPresent([String: UUID].self, forKey: .screenAssignments) ?? [:],
+                  defaultLayoutID: try c.decodeIfPresent(UUID.self, forKey: .defaultLayoutID),
+                  gap: try c.decodeIfPresent(Double.self, forKey: .gap) ?? 8,
+                  dragModifier: (try? c.decodeIfPresent(DragModifier.self, forKey: .dragModifier)) ?? .option)
+    }
+
     public static var `default`: AppConfig {
         AppConfig(layouts: Presets.all.map { $0.makeLayout() })
     }
