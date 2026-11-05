@@ -19,6 +19,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Simple Window Arrange")
             button.image?.isTemplate = true
         }
+        NSApp.mainMenu = MainMenu.make()
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu

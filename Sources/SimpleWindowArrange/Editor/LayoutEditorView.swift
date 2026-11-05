@@ -20,15 +20,16 @@ struct ScreenInfo: Identifiable {
 
 struct LayoutEditorView: View {
     @ObservedObject var state: AppState
-    @State private var selectedLayoutID: UUID?
-    @State private var selectedZoneID: UUID?
+    @ObservedObject var model: EditorModel
     @State private var grid = GridSpec(columns: 12, rows: 6)
     @State private var screens: [ScreenInfo] = ScreenInfo.current()
     @State private var previewScreenID: String?
     @State private var confirmingClear = false
+    @FocusState private var nameFocused: Bool
 
-    init(state: AppState) {
-        _state = ObservedObject(wrappedValue: state)
+    init(model: EditorModel) {
+        _model = ObservedObject(wrappedValue: model)
+        _state = ObservedObject(wrappedValue: model.state)
     }
 
     var body: some View {
@@ -37,7 +38,7 @@ struct LayoutEditorView: View {
                 .frame(width: 230)
             Divider()
             VStack(alignment: .leading, spacing: 12) {
-                if let index = layoutIndex {
+                if let index = model.layoutIndex {
                     editor(for: index)
                 } else {
                     Spacer()
@@ -54,7 +55,7 @@ struct LayoutEditorView: View {
         .frame(minWidth: 900, minHeight: 620)
         .onAppear {
             screens = ScreenInfo.current()
-            if selectedLayoutID == nil { selectedLayoutID = state.config.layouts.first?.id }
+            if model.selectedLayoutID == nil { model.selectedLayoutID = state.config.layouts.first?.id }
             if previewScreenID == nil { previewScreenID = screens.first?.id }
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
@@ -62,16 +63,11 @@ struct LayoutEditorView: View {
         }
     }
 
-    private var layoutIndex: Int? {
-        guard let id = selectedLayoutID else { return nil }
-        return state.config.layouts.firstIndex { $0.id == id }
-    }
-
     // MARK: - Lista de layouts
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 0) {
-            List(selection: $selectedLayoutID) {
+            List(selection: $model.selectedLayoutID) {
                 Section("Layouts") {
                     ForEach(state.config.layouts) { layout in
                         HStack {
@@ -85,13 +81,18 @@ struct LayoutEditorView: View {
                     }
                 }
             }
+            .onChange(of: model.selectedLayoutID) { _ in
+                // A seleção de zona fica: ela só vale se a zona for do layout selecionado
+                // (`canRemoveZone`), e assim desfazer restaura layout e zona juntos.
+                model.finishRename()
+            }
             Divider()
             HStack(spacing: 8) {
                 Menu {
-                    Button("Layout vazio") { addLayout(ZoneKit.Layout(name: "Novo layout", zones: [])) }
+                    Button("Layout vazio") { model.addLayout(ZoneKit.Layout(name: "Novo layout", zones: [])) }
                     Divider()
                     ForEach(Presets.all) { preset in
-                        Button(preset.name) { addLayout(preset.makeLayout()) }
+                        Button(preset.name) { model.addLayout(preset.makeLayout()) }
                     }
                 } label: {
                     Image(systemName: "plus")
@@ -101,21 +102,21 @@ struct LayoutEditorView: View {
                 .help("Novo layout")
 
                 Button {
-                    duplicateSelected()
+                    model.duplicateSelected()
                 } label: {
                     Image(systemName: "plus.square.on.square")
                 }
                 .buttonStyle(.borderless)
-                .disabled(layoutIndex == nil)
+                .disabled(model.layoutIndex == nil)
                 .help("Duplicar layout")
 
                 Button {
-                    deleteSelected()
+                    model.deleteSelected()
                 } label: {
                     Image(systemName: "minus")
                 }
                 .buttonStyle(.borderless)
-                .disabled(layoutIndex == nil || state.config.layouts.count <= 1)
+                .disabled(model.layoutIndex == nil || state.config.layouts.count <= 1)
                 .help("Excluir layout")
                 Spacer()
             }
@@ -133,6 +134,11 @@ struct LayoutEditorView: View {
             TextField("Nome", text: layout.name)
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 280)
+                .focused($nameFocused)
+                .onSubmit { model.finishRename(); model.beginRename() }
+                .onChange(of: nameFocused) { focused in
+                    if focused { model.beginRename() } else { model.finishRename() }
+                }
             Spacer()
             if screens.count > 1 {
                 Picker("Pré-visualizar em", selection: $previewScreenID) {
@@ -140,40 +146,65 @@ struct LayoutEditorView: View {
                 }
                 .frame(maxWidth: 320)
             }
+            undoButtons
         }
 
         HStack(spacing: 16) {
             Stepper("Colunas da grade: \(grid.columns)", value: $grid.columns, in: 1...24)
             Stepper("Linhas: \(grid.rows)", value: $grid.rows, in: 1...12)
             Spacer()
-            Button("Dividir ⇆") { splitSelected(.vertical, in: index) }
-                .disabled(selectedZoneID == nil)
+            Button("Dividir ⇆") { model.splitSelected(.vertical) }
+                .disabled(!model.canRemoveZone)
                 .help("Divide a zona selecionada em duas colunas")
-            Button("Dividir ⇅") { splitSelected(.horizontal, in: index) }
-                .disabled(selectedZoneID == nil)
+            Button("Dividir ⇅") { model.splitSelected(.horizontal) }
+                .disabled(!model.canRemoveZone)
                 .help("Divide a zona selecionada em duas linhas")
-            Button("Remover zona") { removeSelected(in: index) }
-                .disabled(selectedZoneID == nil)
+            Button("Remover zona") { model.removeSelectedZone() }
+                .disabled(!model.canRemoveZone)
+                .help("Remove a zona selecionada (⌫)")
             Button("Limpar") { confirmingClear = true }
                 .disabled(state.config.layouts[index].zones.isEmpty)
         }
         .confirmationDialog(clearQuestion(for: index), isPresented: $confirmingClear, titleVisibility: .visible) {
-            Button("Remover zonas", role: .destructive) {
-                state.config.layouts[index].zones.removeAll()
-                selectedZoneID = nil
-            }
+            Button("Remover zonas", role: .destructive) { model.clearZones() }
             Button("Cancelar", role: .cancel) {}
         }
 
-        ZoneCanvas(zones: layout.zones,
-                   selectedZoneID: $selectedZoneID,
+        ZoneCanvas(zones: state.config.layouts[index].zones,
+                   selectedZoneID: $model.selectedZoneID,
                    grid: grid,
-                   aspect: previewAspect)
+                   aspect: previewAspect,
+                   onCreate: { model.createZone($0) })
             .frame(maxWidth: .infinity, maxHeight: .infinity)
 
         Text("Arraste na área acima para desenhar uma zona alinhada à grade. Clique numa zona para selecioná-la. Os números indicam o atalho ⌃⌥1…9.")
             .font(.callout)
             .foregroundStyle(.secondary)
+    }
+
+    /// Desfazer e refazer na barra do editor, com a próxima ação na dica.
+    private var undoButtons: some View {
+        HStack(spacing: 2) {
+            Button {
+                model.undo()
+            } label: {
+                Image(systemName: "arrow.uturn.backward")
+            }
+            .disabled(!model.canUndo)
+            .help(model.undoHelp)
+            .accessibilityLabel("Desfazer")
+
+            Button {
+                model.redo()
+            } label: {
+                Image(systemName: "arrow.uturn.forward")
+            }
+            .disabled(!model.canRedo)
+            .help(model.redoHelp)
+            .accessibilityLabel("Refazer")
+        }
+        .buttonStyle(.borderless)
+        .imageScale(.large)
     }
 
     private func clearQuestion(for index: Int) -> String {
@@ -205,10 +236,15 @@ struct LayoutEditorView: View {
                     Text("Espaçamento: \(Int(state.config.gap)) pt")
                         .monospacedDigit()
                         .frame(width: 130, alignment: .leading)
-                    Slider(value: $state.config.gap, in: 0...40, step: 1)
-                        .frame(width: 160)
+                    Slider(value: $state.config.gap, in: 0...40, step: 1) { editing in
+                        model.continuousEditing("Espaçamento", began: editing)
+                    }
+                    .frame(width: 160)
                 }
-                Picker("Tecla para encaixar ao arrastar", selection: $state.config.dragModifier) {
+                Picker("Tecla para encaixar ao arrastar", selection: Binding(
+                    get: { state.config.dragModifier },
+                    set: { model.setDragModifier($0) }
+                )) {
                     ForEach(DragModifier.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
                 .frame(maxWidth: 360)
@@ -222,60 +258,20 @@ struct LayoutEditorView: View {
         Binding(
             get: { state.config.layout(forScreen: screenKey)?.id },
             set: { newValue in
-                if let newValue { state.config.screenAssignments[screenKey] = newValue }
+                if let newValue { model.assign(layoutID: newValue, toScreen: screenKey) }
             }
         )
-    }
-
-    // MARK: - Ações
-
-    private func addLayout(_ layout: ZoneKit.Layout) {
-        state.config.layouts.append(layout)
-        selectedLayoutID = layout.id
-        selectedZoneID = nil
-    }
-
-    private func duplicateSelected() {
-        guard let index = layoutIndex else { return }
-        let original = state.config.layouts[index]
-        let copy = ZoneKit.Layout(name: original.name + " (cópia)",
-                          zones: original.zones.map { Zone(x: $0.x, y: $0.y, width: $0.width, height: $0.height) })
-        addLayout(copy)
-    }
-
-    private func deleteSelected() {
-        guard let index = layoutIndex, state.config.layouts.count > 1 else { return }
-        // Troca a seleção antes de remover, para a tela não ler um índice que deixou de existir.
-        var config = state.config
-        let removed = config.layouts.remove(at: index)
-        selectedLayoutID = config.layouts.first?.id
-        selectedZoneID = nil
-        config.screenAssignments = config.screenAssignments.filter { $0.value != removed.id }
-        if config.defaultLayoutID == removed.id { config.defaultLayoutID = config.layouts.first?.id }
-        state.config = config
-    }
-
-    private func splitSelected(_ axis: SplitAxis, in index: Int) {
-        guard let id = selectedZoneID,
-              let zi = state.config.layouts[index].zones.firstIndex(where: { $0.id == id }) else { return }
-        let parts = Geometry.split(state.config.layouts[index].zones[zi], axis: axis, parts: 2)
-        state.config.layouts[index].zones.replaceSubrange(zi...zi, with: parts)
-        selectedZoneID = parts.first?.id
-    }
-
-    private func removeSelected(in index: Int) {
-        guard let id = selectedZoneID else { return }
-        state.config.layouts[index].zones.removeAll { $0.id == id }
-        selectedZoneID = nil
     }
 }
 
 /// Área de desenho das zonas, com a proporção da tela escolhida.
 struct ZoneCanvas: View {
-    @Binding var zones: [Zone]
+    let zones: [Zone]
     @Binding var selectedZoneID: UUID?
     let grid: GridSpec
     let aspect: CGFloat
+    /// Chamado com a zona desenhada ao soltar o arraste.
+    let onCreate: (Zone) -> Void
 
     @State private var draft: Zone?
 
@@ -315,9 +311,8 @@ struct ZoneCanvas: View {
                     .onEnded { value in
                         let zone = grid.zone(from: normalized(value.startLocation, size),
                                              to: normalized(value.location, size))
-                        zones.append(zone)
-                        selectedZoneID = zone.id
                         draft = nil
+                        onCreate(zone)
                     }
             )
         }
