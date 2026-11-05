@@ -237,6 +237,8 @@ private struct MonitorArrangement: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAddTraits(selected ? .isSelected : [])
+                    // VoiceOver (AXPress) seleciona o monitor como o clique.
+                    .accessibilityAction { model.selectedScreenKey = key }
                 }
             }
         }
