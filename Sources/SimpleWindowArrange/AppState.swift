@@ -42,18 +42,40 @@ final class AppState: ObservableObject {
         let bounds = Screens.axVisibleFrame(of: screen).insetBy(dx: config.gap, dy: config.gap)
         window.setFrame(target)
 
-        // Alguns apps aplicam o novo quadro de forma assíncrona (ou o sistema o limita pela tela
-        // antiga ao trocar de monitor). Confere logo depois, reaplica uma vez se não bateu e só
-        // então ajusta a posição ao tamanho que o app de fato aceitou.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            if let current = window.frame, !Self.matches(current, target) {
-                window.setFrame(target)
+        // Alguns apps aplicam o novo quadro de forma assíncrona, e logo depois de o app ser
+        // ativado o sistema às vezes ainda limita o tamanho pela tela antiga. Confere algumas
+        // vezes e reaplica enquanto não bater. Para quando bater, quando o app recusar ou na última
+        // conferência. Só então ajusta a posição ao tamanho que o app de fato aceitou.
+        verify(window, target: target, bounds: bounds, attempt: 0, previous: nil)
+    }
+
+    /// Intervalos (em segundos) entre as conferências do quadro após encaixar.
+    private static let verifyDelays: [TimeInterval] = [0.1, 0.15, 0.25, 0.4]
+
+    private func verify(_ window: AXWindow, target: CGRect, bounds: CGRect, attempt: Int, previous: CGRect?) {
+        let delays = Self.verifyDelays
+        DispatchQueue.main.asyncAfter(deadline: .now() + delays[attempt]) { [weak self] in
+            guard let self, let current = window.frame else { return }
+            let settled = Self.matches(current, target)
+            // O app recusou se o quadro não mudou depois de reaplicar. Se a janela ficou maior que
+            // a zona (tamanho mínimo do app), basta uma vez; se ficou menor (pode ser o sistema
+            // ainda limitando pela tela antiga), insiste mais uma vez antes de desistir.
+            let unchanged = previous.map { Self.matches($0, current) } ?? false
+            let atLeastTarget = current.width >= target.width - 1 && current.height >= target.height - 1
+            let refused = unchanged && (atLeastTarget || attempt >= 2)
+            if settled || refused || attempt == delays.count - 1 {
+                Self.fit(window, actual: current, target: target, bounds: bounds)
+                return
             }
-            guard let actual = window.frame else { return }
-            let fitted = Geometry.fit(actual.size, into: target, within: bounds)
-            if abs(fitted.minX - actual.minX) > 0.5 || abs(fitted.minY - actual.minY) > 0.5 {
-                window.setPosition(fitted.origin)
-            }
+            window.setFrame(target)
+            self.verify(window, target: target, bounds: bounds, attempt: attempt + 1, previous: current)
+        }
+    }
+
+    private static func fit(_ window: AXWindow, actual: CGRect, target: CGRect, bounds: CGRect) {
+        let fitted = Geometry.fit(actual.size, into: target, within: bounds)
+        if abs(fitted.minX - actual.minX) > 0.5 || abs(fitted.minY - actual.minY) > 0.5 {
+            window.setPosition(fitted.origin)
         }
     }
 
