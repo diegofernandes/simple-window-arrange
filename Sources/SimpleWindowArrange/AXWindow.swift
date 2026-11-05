@@ -62,12 +62,31 @@ struct AXWindow {
     }
 
     /// Move e redimensiona a janela.
-    /// Posição é aplicada antes e depois do tamanho: ao mudar de tela, o sistema pode limitar o
-    /// tamanho com base na tela antiga, e o segundo ajuste de posição corrige isso.
+    /// Ordem tamanho → posição → tamanho: o macOS limita o tamanho pela tela onde a janela está
+    /// no momento. O primeiro ajuste de tamanho, ainda na tela de origem, evita que uma janela
+    /// grande seja cortada ou empurrada ao entrar numa tela menor; o último, já na tela de
+    /// destino, aplica o tamanho que a tela de origem não comportava (ex.: altura maior).
     func setFrame(_ rect: CGRect) {
-        setPosition(rect.origin)
-        setSize(rect.size)
-        setPosition(rect.origin)
+        withEnhancedUserInterfaceDisabled {
+            setSize(rect.size)
+            setPosition(rect.origin)
+            setSize(rect.size)
+        }
+    }
+
+    /// Alguns apps (quando há tecnologia assistiva ativa) ligam `AXEnhancedUserInterface`, que
+    /// anima e às vezes ignora mudanças de tamanho/posição. Desliga durante o ajuste e restaura.
+    private func withEnhancedUserInterfaceDisabled(_ body: () -> Void) {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { body(); return }
+        let app = AXUIElementCreateApplication(pid)
+        let attribute = "AXEnhancedUserInterface" as CFString
+        var value: CFTypeRef?
+        let wasEnabled = AXUIElementCopyAttributeValue(app, attribute, &value) == .success
+            && (value as? Bool) == true
+        if wasEnabled { AXUIElementSetAttributeValue(app, attribute, kCFBooleanFalse) }
+        body()
+        if wasEnabled { AXUIElementSetAttributeValue(app, attribute, kCFBooleanTrue) }
     }
 
     func setPosition(_ point: CGPoint) {

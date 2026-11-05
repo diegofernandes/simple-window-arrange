@@ -39,11 +39,26 @@ final class AppState: ObservableObject {
     /// fica maior que ela, alinhada à borda externa da zona e sempre dentro do monitor.
     func place(_ window: AXWindow, normalized rect: CGRect, on screen: NSScreen) {
         let target = targetFrame(forNormalized: rect, on: screen)
+        let bounds = Screens.axVisibleFrame(of: screen).insetBy(dx: config.gap, dy: config.gap)
         window.setFrame(target)
-        guard let actual = window.frame else { return }
-        let fitted = Geometry.fit(actual.size, into: target, within: Screens.axVisibleFrame(of: screen).insetBy(dx: config.gap, dy: config.gap))
-        if abs(fitted.minX - actual.minX) > 0.5 || abs(fitted.minY - actual.minY) > 0.5 {
-            window.setPosition(fitted.origin)
+
+        // Alguns apps aplicam o novo quadro de forma assíncrona (ou o sistema o limita pela tela
+        // antiga ao trocar de monitor). Confere logo depois, reaplica uma vez se não bateu e só
+        // então ajusta a posição ao tamanho que o app de fato aceitou.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
+            if let current = window.frame, !Self.matches(current, target) {
+                window.setFrame(target)
+            }
+            guard let actual = window.frame else { return }
+            let fitted = Geometry.fit(actual.size, into: target, within: bounds)
+            if abs(fitted.minX - actual.minX) > 0.5 || abs(fitted.minY - actual.minY) > 0.5 {
+                window.setPosition(fitted.origin)
+            }
         }
+    }
+
+    private static func matches(_ a: CGRect, _ b: CGRect) -> Bool {
+        abs(a.minX - b.minX) <= 1 && abs(a.minY - b.minY) <= 1
+            && abs(a.width - b.width) <= 1 && abs(a.height - b.height) <= 1
     }
 }
