@@ -147,6 +147,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         model.stopPolling()
+        EditorWindowController.updateActivationPolicy()
         if !finished && AXWindow.isTrusted {
             model.state.config.hasCompletedOnboarding = true
         }

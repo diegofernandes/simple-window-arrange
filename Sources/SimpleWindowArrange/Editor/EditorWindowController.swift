@@ -52,10 +52,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSMenu
         textUndoManager.removeAllActions()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
-        // Volta a ser só um app da barra de menus, se nenhuma outra janela precisar do Dock.
+        Self.updateActivationPolicy()
+    }
+
+    /// Ícone no Dock e barra de menus só enquanto houver um editor aberto. Chamado ao fechar o
+    /// editor e também ao fechar outras janelas do app (ex.: boas-vindas).
+    static func updateActivationPolicy() {
         DispatchQueue.main.async {
-            let others = NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && $0 !== self.window }
-            if !others { NSApp.setActivationPolicy(.accessory) }
+            let editorOpen = NSApp.windows.contains { $0.isVisible && $0.windowController is EditorWindowController }
+            let policy: NSApplication.ActivationPolicy = editorOpen ? .regular : .accessory
+            if NSApp.activationPolicy() != policy { NSApp.setActivationPolicy(policy) }
         }
     }
 
