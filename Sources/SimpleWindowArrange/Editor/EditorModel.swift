@@ -88,17 +88,29 @@ final class EditorModel: ObservableObject {
     }
 
     /// Executa uma mudança como um passo do histórico, com o nome que aparece no menu.
+    /// Se o nome estava em edição, o que já foi digitado vira um passo próprio antes desta
+    /// ação; o que for digitado depois começa outro passo.
     func perform(_ name: String, _ change: () -> Void) {
-        finishRename()
+        if finishRename() { startNewUndoGroup() }
         let before = snapshot()
         change()
         commit(name, before: before)
-        if pendingRename != nil { pendingRename = snapshot() }
     }
 
-    private func commit(_ name: String, before: Snapshot) {
-        guard state.config != before.config else { return }
+    /// O UndoManager junta tudo o que é registrado num mesmo evento num passo só. Quando um
+    /// clique fecha o nome em edição e faz outra ação, fecha o grupo do evento e abre outro,
+    /// para os dois virarem passos separados no ⌘Z.
+    private func startNewUndoGroup() {
+        guard undoManager.groupingLevel > 0 else { return }
+        undoManager.endUndoGrouping()
+        undoManager.beginUndoGrouping()
+    }
+
+    @discardableResult
+    private func commit(_ name: String, before: Snapshot) -> Bool {
+        guard state.config != before.config else { return false }
         register(before, name: name)
+        return true
     }
 
     private func register(_ snapshot: Snapshot, name: String) {
@@ -118,15 +130,22 @@ final class EditorModel: ObservableObject {
         register(current, name: name)
     }
 
-    /// Nome do layout: um passo só, ao sair do campo.
-    func beginRename() {
+    /// Nome do layout: o passo começa na primeira letra digitada e termina ao sair do campo,
+    /// ao apertar Return, antes de qualquer outra ação, ou quando o campo deixa de estar em
+    /// edição (conferido ao consultar o histórico, ex.: ao abrir o menu Editar ou usar ⌘Z).
+    func rename(layoutAt index: Int, to name: String) {
+        guard state.config.layouts.indices.contains(index),
+              state.config.layouts[index].name != name else { return }
         if pendingRename == nil { pendingRename = snapshot() }
+        state.config.layouts[index].name = name
     }
 
-    func finishRename() {
-        guard let before = pendingRename else { return }
+    /// Fecha o nome em edição como um passo. Devolve se registrou algum passo.
+    @discardableResult
+    func finishRename() -> Bool {
+        guard let before = pendingRename else { return false }
         pendingRename = nil
-        commit("Renomear", before: before)
+        return commit("Renomear", before: before)
     }
 
     /// Controles contínuos (o espaçamento): um passo por arraste.
@@ -218,7 +237,7 @@ final class EditorModel: ObservableObject {
 
     func assign(layoutID: UUID, toScreen key: String) {
         perform("Trocar layout do monitor") {
-            state.config.screenAssignments[key] = layoutID
+            state.assign(layoutID: layoutID, toScreenKey: key)
         }
     }
 

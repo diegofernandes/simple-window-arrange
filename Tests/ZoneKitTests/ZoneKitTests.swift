@@ -232,3 +232,16 @@ final class Phase1Tests: XCTestCase {
     }
 }
 
+
+final class ReadingOrderTests: XCTestCase {
+    func testReadingOrderRowsThenColumns() {
+        let topRight = Zone(x: 0.5, y: 0, width: 0.5, height: 0.5)
+        let topLeft = Zone(x: 0, y: 0.0005, width: 0.5, height: 0.5) // mesma linha (dentro da tolerância)
+        let bottom = Zone(x: 0, y: 0.5, width: 1, height: 0.5)
+        let sorted = [bottom, topRight, topLeft].sorted(by: Zone.readingOrder)
+        XCTAssertEqual(sorted.map(\.id), [topLeft.id, topRight.id, bottom.id])
+
+        let layout = Layout(name: "x", zones: [bottom, topRight, topLeft])
+        XCTAssertEqual(layout.orderedZones.map(\.id), sorted.map(\.id))
+    }
+}

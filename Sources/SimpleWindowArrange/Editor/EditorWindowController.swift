@@ -39,7 +39,11 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate, NSMenu
     // MARK: - NSWindowDelegate
 
     func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
-        window.firstResponder is NSText ? textUndoManager : model.undoManager
+        if window.firstResponder is NSText { return textUndoManager }
+        // Fora do campo de texto, um nome em edição já terminou: vira passo antes de o menu
+        // Editar ou o ⌘Z consultarem o histórico.
+        model.finishRename()
+        return model.undoManager
     }
 
     func windowDidResignKey(_ notification: Notification) {

@@ -131,13 +131,16 @@ struct LayoutEditorView: View {
         let layout = $state.config.layouts[index]
 
         HStack {
-            TextField("Nome", text: layout.name)
+            TextField("Nome", text: Binding(
+                get: { layout.wrappedValue.name },
+                set: { model.rename(layoutAt: index, to: $0) }
+            ))
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 280)
                 .focused($nameFocused)
-                .onSubmit { model.finishRename(); model.beginRename() }
+                .onSubmit { model.finishRename() }
                 .onChange(of: nameFocused) { focused in
-                    if focused { model.beginRename() } else { model.finishRename() }
+                    if !focused { model.finishRename() }
                 }
             Spacer()
             if screens.count > 1 {
@@ -287,9 +290,8 @@ struct ZoneCanvas: View {
 
                 gridLines(size: size)
 
-                let ordered = zones.sorted { a, b in
-                    abs(a.y - b.y) > 0.001 ? a.y < b.y : a.x < b.x
-                }
+                // Mesma ordem dos atalhos ⌃⌥N.
+                let ordered = zones.sorted(by: Zone.readingOrder)
                 ForEach(Array(ordered.enumerated()), id: \.element.id) { item in
                     zoneView(item.element, number: item.offset + 1, size: size)
                 }

@@ -11,9 +11,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var welcome: WelcomeWindowController?
     private var trustTimer: Timer?
 
-    /// Estado do app, usado por quem não recebe o estado diretamente (ex.: o HUD).
-    var appState: AppState { state }
-
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         if let button = statusItem.button {
@@ -49,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         dragSnap.stop()
         hotKeys.unregisterAll()
+        state.flush()
     }
 
     // MARK: - Menu da barra
@@ -110,7 +108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func selectLayout(_ sender: NSMenuItem) {
         guard let choice = sender.representedObject as? LayoutChoice else { return }
-        state.config.screenAssignments[choice.screenKey] = choice.layoutID
+        state.assign(layoutID: choice.layoutID, toScreenKey: choice.screenKey)
     }
 
     @objc private func openEditor() {

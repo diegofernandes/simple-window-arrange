@@ -15,7 +15,8 @@ final class ShortcutHUD: SnapFeedback {
     private var hideWork: DispatchWorkItem?
     private var modifierPoll: Timer?
 
-    private static let width: CGFloat = 300
+    /// Largura do painel e do conteúdo.
+    static let width: CGFloat = 300
     private static let cornerRadius: CGFloat = 20
 
     init(state: AppState) {
@@ -27,7 +28,7 @@ final class ShortcutHUD: SnapFeedback {
             fallback.report(event)
             return
         }
-        guard let content = HUDContent(event: event) else { return }
+        guard let content = HUDContent(event: event, state: state) else { return }
         show(content, on: content.screen ?? Screens.screenUnderMouse ?? NSScreen.main)
         announce(content)
     }
@@ -191,36 +192,36 @@ struct HUDContent {
     /// Contorno tracejado com o tamanho real da janela (normalizado), no aviso de janela maior que a zona.
     var windowOutline: CGRect?
 
-    init?(event: SnapEvent) {
-        // Inicializador delegante: cada caso chama `self.init(screen:layout:)` antes de mexer
+    init?(event: SnapEvent, state: AppState) {
+        // Inicializador delegante: cada caso chama `self.init(screen:layout:state:)` antes de mexer
         // em qualquer propriedade.
         switch event {
         case let .snapped(index, layout, screen):
-            self.init(screen: screen, layout: layout)
+            self.init(screen: screen, layout: layout, state: state)
             highlighted = [index]
             title = "Zona \(index + 1)"
             subtitle = "\(layout.name) · \(screen.localizedName)"
 
         case let .tooLarge(index, layout, screen, appName, needed, neighbor, windowRect):
-            self.init(screen: screen, layout: layout)
+            self.init(screen: screen, layout: layout, state: state)
             highlighted = [index]
             windowOutline = windowRect
             title = "Zona \(index + 1)"
             subtitle = "\(appName) precisa de \(needed) pt e cobre parte da zona \(neighbor + 1)"
 
         case let .filled(layout, screen):
-            self.init(screen: screen, layout: layout)
+            self.init(screen: screen, layout: layout, state: state)
             highlighted = Set(zones.indices)
             title = "Tela inteira"
             subtitle = screen.localizedName
 
         case let .moved(layout, screen):
-            self.init(screen: screen, layout: layout)
+            self.init(screen: screen, layout: layout, state: state)
             title = screen.localizedName
             subtitle = layout?.name ?? ""
 
         case let .noSuchZone(requested, layout, screen):
-            self.init(screen: screen, layout: layout)
+            self.init(screen: screen, layout: layout, state: state)
             let count = layout.zones.count
             title = "Não há zona \(requested)"
             subtitle = count == 1
@@ -228,22 +229,22 @@ struct HUDContent {
                 : "Este layout tem \(count) zonas. Use ⌃⌥ 1 a ⌃⌥ \(min(count, 9))."
 
         case let .noFocusedWindow(screen):
-            self.init(screen: screen, layout: nil)
+            self.init(screen: screen, layout: nil, state: state)
             title = "Nenhuma janela selecionada"
             subtitle = "Clique numa janela e tente de novo."
 
         case let .noPermission(screen):
-            self.init(screen: screen, layout: nil)
+            self.init(screen: screen, layout: nil, state: state)
             title = "Permissão necessária"
             subtitle = "Abra o menu do app para conceder acesso."
 
         case let .noOtherScreen(screen):
-            self.init(screen: screen, layout: nil)
+            self.init(screen: screen, layout: nil, state: state)
             title = "Só há um monitor"
             subtitle = "Conecte outro monitor para usar ⌃⌥⇧ ← →."
 
         case let .emptyLayout(layout, screen):
-            self.init(screen: screen, layout: layout)
+            self.init(screen: screen, layout: layout, state: state)
             title = "Este layout não tem zonas"
             subtitle = "Desenhe zonas em Editar layouts…"
         }
@@ -252,10 +253,9 @@ struct HUDContent {
     }
 
     /// Base comum: monitor, zonas do layout (o do monitor, se não vier um) e proporção.
-    private init(screen: NSScreen?, layout: ZoneKit.Layout?) {
+    private init(screen: NSScreen?, layout: ZoneKit.Layout?, state: AppState) {
         self.screen = screen
-        let state = (NSApp.delegate as? AppDelegate)?.appState
-        let effective = layout ?? screen.flatMap { state?.layout(for: $0) }
+        let effective = layout ?? screen.flatMap { state.layout(for: $0) }
         zones = effective?.orderedZones ?? []
         let size = screen?.visibleFrame.size ?? CGSize(width: 16, height: 9)
         aspect = size.height > 0 ? size.width / size.height : 16.0 / 9.0
@@ -297,7 +297,7 @@ struct HUDView: View {
         }
         .foregroundColor(.white)
         .padding(22)
-        .frame(width: 300)
+        .frame(width: ShortcutHUD.width)
     }
 }
 
