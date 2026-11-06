@@ -2,20 +2,21 @@ import AppKit
 import Combine
 import ZoneKit
 
-/// Estado central do app: configuração carregada do disco e persistida a cada mudança.
+/// Estado central do app: configuração carregada do disco e persistida após cada mudança.
 final class AppState: ObservableObject {
     @Published var config: AppConfig {
         didSet {
             guard config != oldValue else { return }
-            do {
-                try store.save(config)
-            } catch {
-                NSLog("SimpleWindowArrange: falha ao salvar configuração: \(error)")
-            }
+            scheduleSave()
         }
     }
 
     let store: ConfigStore
+
+    /// Espera depois da última mudança antes de gravar. Digitar um nome ou arrastar o
+    /// espaçamento muda a configuração muitas vezes por segundo; só a última vai para o disco.
+    private static let saveDelay: TimeInterval = 0.4
+    private var pendingSave: DispatchWorkItem?
 
     init(store: ConfigStore = ConfigStore(url: ConfigStore.defaultURL)) {
         self.store = store
@@ -26,8 +27,27 @@ final class AppState: ObservableObject {
         config.layout(forScreen: Screens.key(for: screen))
     }
 
-    func assign(layoutID: UUID, to screen: NSScreen) {
-        config.screenAssignments[Screens.key(for: screen)] = layoutID
+    func assign(layoutID: UUID, toScreenKey key: String) {
+        config.screenAssignments[key] = layoutID
+    }
+
+    private func scheduleSave() {
+        pendingSave?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.flush() }
+        pendingSave = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.saveDelay, execute: work)
+    }
+
+    /// Grava agora o que estiver pendente (também chamado ao sair do app).
+    func flush() {
+        guard let work = pendingSave else { return }
+        work.cancel()
+        pendingSave = nil
+        do {
+            try store.save(config)
+        } catch {
+            NSLog("SimpleWindowArrange: falha ao salvar configuração: \(error)")
+        }
     }
 
     /// Retângulo AX final de uma zona (ou união de zonas) numa tela, já com o espaçamento.
@@ -59,7 +79,21 @@ final class AppState: ObservableObject {
                         completion: ((CGRect, CGRect) -> Void)?) {
         let delays = Self.verifyDelays
         DispatchQueue.main.asyncAfter(deadline: .now() + delays[attempt]) { [weak self] in
-            guard let self, let current = window.frame else { return }
+            guard let self else { return }
+            let isLast = attempt == delays.count - 1
+            guard let current = window.frame else {
+                // Leitura AX falhou: conta como uma tentativa. Na última, termina com o último
+                // quadro conhecido (ou com a zona), para o resultado (ex.: aviso de janela maior
+                // que a zona) não se perder.
+                if isLast {
+                    let placed = previous.map { Self.fit(window, actual: $0, target: target, bounds: bounds) } ?? target
+                    completion?(placed, target)
+                } else {
+                    self.verify(window, target: target, bounds: bounds, attempt: attempt + 1, previous: previous,
+                                completion: completion)
+                }
+                return
+            }
             let settled = Self.matches(current, target)
             // O app recusou se o quadro não mudou depois de reaplicar. Se a janela ficou maior que
             // a zona (tamanho mínimo do app), basta uma vez; se ficou menor (pode ser o sistema
@@ -67,7 +101,7 @@ final class AppState: ObservableObject {
             let unchanged = previous.map { Self.matches($0, current) } ?? false
             let atLeastTarget = current.width >= target.width - 1 && current.height >= target.height - 1
             let refused = unchanged && (atLeastTarget || attempt >= 2)
-            if settled || refused || attempt == delays.count - 1 {
+            if settled || refused || isLast {
                 let placed = Self.fit(window, actual: current, target: target, bounds: bounds)
                 completion?(placed, target)
                 return

@@ -88,12 +88,15 @@ final class EditorModel: ObservableObject {
     }
 
     /// Executa uma mudança como um passo do histórico, com o nome que aparece no menu.
+    /// Se o nome estava em edição, o que já foi digitado vira um passo antes desta ação, e a
+    /// edição continua a partir daqui como um novo passo único.
     func perform(_ name: String, _ change: () -> Void) {
+        let wasRenaming = pendingRename != nil
         finishRename()
         let before = snapshot()
         change()
         commit(name, before: before)
-        if pendingRename != nil { pendingRename = snapshot() }
+        if wasRenaming { pendingRename = snapshot() }
     }
 
     private func commit(_ name: String, before: Snapshot) {
@@ -218,7 +221,7 @@ final class EditorModel: ObservableObject {
 
     func assign(layoutID: UUID, toScreen key: String) {
         perform("Trocar layout do monitor") {
-            state.config.screenAssignments[key] = layoutID
+            state.assign(layoutID: layoutID, toScreenKey: key)
         }
     }
 

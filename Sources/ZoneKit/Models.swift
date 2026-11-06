@@ -39,6 +39,18 @@ public struct Zone: Codable, Hashable, Identifiable {
     }
 }
 
+extension Zone {
+    /// Tolerância para considerar duas zonas na mesma linha (normalizada).
+    public static let readingOrderRowTolerance = 0.001
+
+    /// Ordem de leitura: de cima para baixo e, na mesma linha, da esquerda para a direita.
+    /// Define os números 1...9 dos atalhos e os números mostrados no editor.
+    public static func readingOrder(_ a: Zone, _ b: Zone) -> Bool {
+        if abs(a.y - b.y) > readingOrderRowTolerance { return a.y < b.y }
+        return a.x < b.x
+    }
+}
+
 /// Um layout é um conjunto nomeado de zonas.
 public struct Layout: Codable, Hashable, Identifiable {
     public var id: UUID
@@ -54,10 +66,7 @@ public struct Layout: Codable, Hashable, Identifiable {
     /// Zonas em ordem de leitura (de cima para baixo, da esquerda para a direita).
     /// É essa ordem que define os números 1...9 usados nos atalhos.
     public var orderedZones: [Zone] {
-        zones.sorted { a, b in
-            if abs(a.y - b.y) > 0.001 { return a.y < b.y }
-            return a.x < b.x
-        }
+        zones.sorted(by: Zone.readingOrder)
     }
 
     public mutating func sortInReadingOrder() {

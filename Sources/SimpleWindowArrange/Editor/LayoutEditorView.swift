@@ -287,9 +287,8 @@ struct ZoneCanvas: View {
 
                 gridLines(size: size)
 
-                let ordered = zones.sorted { a, b in
-                    abs(a.y - b.y) > 0.001 ? a.y < b.y : a.x < b.x
-                }
+                // Mesma ordem dos atalhos ⌃⌥N.
+                let ordered = zones.sorted(by: Zone.readingOrder)
                 ForEach(Array(ordered.enumerated()), id: \.element.id) { item in
                     zoneView(item.element, number: item.offset + 1, size: size)
                 }
