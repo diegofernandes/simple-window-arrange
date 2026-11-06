@@ -131,13 +131,16 @@ struct LayoutEditorView: View {
         let layout = $state.config.layouts[index]
 
         HStack {
-            TextField("Nome", text: layout.name)
+            TextField("Nome", text: Binding(
+                get: { layout.wrappedValue.name },
+                set: { model.rename(layoutAt: index, to: $0) }
+            ))
                 .textFieldStyle(.roundedBorder)
                 .frame(maxWidth: 280)
                 .focused($nameFocused)
-                .onSubmit { model.finishRename(); model.beginRename() }
+                .onSubmit { model.finishRename() }
                 .onChange(of: nameFocused) { focused in
-                    if focused { model.beginRename() } else { model.finishRename() }
+                    if !focused { model.finishRename() }
                 }
             Spacer()
             if screens.count > 1 {
