@@ -8,7 +8,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hotKeys = HotKeyManager()
     private var statusItem: NSStatusItem!
     private var editor: EditorWindowController?
+    private var welcome: WelcomeWindowController?
     private var trustTimer: Timer?
+
+    /// Estado do app, usado por quem não recebe o estado diretamente (ex.: o HUD).
+    var appState: AppState { state }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -16,21 +20,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             button.image = NSImage(systemSymbolName: "rectangle.split.3x1", accessibilityDescription: "Simple Window Arrange")
             button.image?.isTemplate = true
         }
+        NSApp.mainMenu = MainMenu.make()
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
 
+        snapper.feedback = ShortcutHUD(state: state)
         DefaultHotKeys.install(on: hotKeys, snapper: snapper)
         dragSnap.start()
 
+        // A permissão de Acessibilidade só é pedida pelo botão da tela de boas-vindas.
         if !AXWindow.isTrusted {
-            AXWindow.requestTrust()
             // Quando a permissão for concedida, reinicia o monitor de arraste.
             trustTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
                 guard AXWindow.isTrusted else { return }
                 timer.invalidate()
                 self?.dragSnap.start()
             }
+        }
+
+        if !state.config.hasCompletedOnboarding {
+            showWelcome(permissionOnly: false)
+        } else if !AXWindow.isTrusted {
+            showWelcome(permissionOnly: true)
         }
     }
 
@@ -66,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
 
         menu.addItem(item("Editar layouts…", #selector(openEditor), key: ","))
+        menu.addItem(item("Boas-vindas…", #selector(openWelcome)))
         menu.addItem(.separator())
 
         let help = NSMenuItem(title: "Atalhos", action: nil, keyEquivalent: "")
@@ -106,9 +119,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAccessibilitySettings() {
-        AXWindow.requestTrust()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
+        showWelcome(permissionOnly: true)
+    }
+
+    @objc private func openWelcome() {
+        showWelcome(permissionOnly: false)
+    }
+
+    private func showWelcome(permissionOnly: Bool) {
+        if let welcome, welcome.window?.isVisible == true, welcome.model.permissionOnly == permissionOnly {
+            welcome.present()
+            return
+        }
+        welcome?.close()
+        welcome = WelcomeWindowController(state: state, permissionOnly: permissionOnly) { [weak self] in
+            self?.blinkStatusItem()
+        }
+        welcome?.present()
+    }
+
+    /// Ao terminar as boas-vindas, o ícone da barra de menus pisca para mostrar onde o app fica.
+    private func blinkStatusItem() {
+        guard let button = statusItem.button else { return }
+        button.highlight(true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+            button.highlight(false)
         }
     }
 

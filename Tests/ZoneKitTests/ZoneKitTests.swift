@@ -178,8 +178,57 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(store.load(), config)
     }
 
+    func testConfigWithMissingOrUnknownFieldsKeepsLayouts() throws {
+        let json = """
+        {"layouts":[{"id":"6F1C2D7E-0000-4000-8000-000000000001","name":"Meu","zones":[{"id":"6F1C2D7E-0000-4000-8000-000000000002","x":0,"y":0,"width":0.5,"height":1}]}],
+         "dragModifier":"hyper","futureField":true}
+        """
+        let config = try JSONDecoder().decode(AppConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.layouts.map(\.name), ["Meu"])
+        XCTAssertEqual(config.gap, 8)
+        XCTAssertEqual(config.dragModifier, .option)
+        XCTAssertEqual(config.defaultLayoutID, config.layouts.first?.id)
+    }
+
     func testMissingConfigLoadsDefault() {
         let store = ConfigStore(url: URL(fileURLWithPath: "/nonexistent/\(UUID().uuidString).json"))
         XCTAssertEqual(store.load().layouts.count, Presets.all.count)
     }
 }
+
+final class Phase1Tests: XCTestCase {
+    func testOverflowToleranceIsTwoPoints() {
+        let target = CGRect(x: 0, y: 0, width: 548, height: 1009)
+        XCTAssertFalse(Geometry.overflows(CGRect(x: 0, y: 0, width: 550, height: 1009), target: target))
+        XCTAssertTrue(Geometry.overflows(CGRect(x: 0, y: 0, width: 574, height: 1009), target: target))
+        XCTAssertTrue(Geometry.overflows(CGRect(x: 0, y: 0, width: 548, height: 1012), target: target))
+    }
+
+    func testMostCoveredNeighbor() {
+        let zones = Presets.columns(3)
+        // Safari em Terços z3, invadindo a z2 (índice 1).
+        let window = CGRect(x: 0.64, y: 0, width: 0.36, height: 1)
+        XCTAssertEqual(Geometry.mostCoveredZoneIndex(by: window, in: zones, excluding: 2), 1)
+        XCTAssertNil(Geometry.mostCoveredZoneIndex(by: zones[2].rect, in: zones, excluding: 2))
+    }
+
+    func testThumbnailSize() {
+        XCTAssertEqual(Geometry.thumbnailSize(aspect: 16.0 / 10.0), CGSize(width: 224, height: 140)) // 160 de altura → limitado
+        XCTAssertEqual(Geometry.thumbnailSize(aspect: 32.0 / 9.0), CGSize(width: 256, height: 72))
+        XCTAssertEqual(Geometry.thumbnailSize(aspect: 9.0 / 16.0), CGSize(width: 79, height: 140))
+    }
+
+    func testSuggestedPreset() {
+        XCTAssertEqual(Presets.suggestedPresetID(width: 5120, height: 1415), "ultrawide")
+        XCTAssertEqual(Presets.suggestedPresetID(width: 2560, height: 1415), "thirds")
+        XCTAssertEqual(Presets.suggestedPresetID(width: 1680, height: 1025), "halves")
+        XCTAssertNotNil(Presets.preset(id: "ultrawide"))
+    }
+
+    func testNewConfigFieldsDefaultWhenMissing() throws {
+        let config = try JSONDecoder().decode(AppConfig.self, from: Data(#"{"layouts":[]}"#.utf8))
+        XCTAssertTrue(config.showShortcutHUD)
+        XCTAssertFalse(config.hasCompletedOnboarding)
+    }
+}
+

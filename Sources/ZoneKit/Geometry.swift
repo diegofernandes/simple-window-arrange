@@ -120,6 +120,33 @@ public enum Geometry {
         return CGRect(origin: CGPoint(x: x, y: y), size: size)
     }
 
+    /// A janela passou da zona em mais de `tolerance` pontos em algum eixo (largura ou altura).
+    public static func overflows(_ actual: CGRect, target: CGRect, tolerance: CGFloat = 2) -> Bool {
+        actual.width > target.width + tolerance || actual.height > target.height + tolerance
+    }
+
+    /// Zona (diferente de `excluding`) com a maior área coberta por `rect`. Usada no aviso de
+    /// janela maior que a zona ("cobre parte da zona 2"). Retângulos normalizados.
+    public static func mostCoveredZoneIndex(by rect: CGRect, in zones: [Zone], excluding: Int) -> Int? {
+        var best: (index: Int, area: Double)?
+        for (i, z) in zones.enumerated() where i != excluding {
+            let inter = z.rect.intersection(rect)
+            guard !inter.isNull, inter.width > 0, inter.height > 0 else { continue }
+            let area = Double(inter.width * inter.height)
+            if best == nil || area > best!.area { best = (i, area) }
+        }
+        return best?.index
+    }
+
+    /// Tamanho de uma miniatura de layout: largura `maxWidth` na proporção do monitor, limitada a
+    /// `maxHeight` de altura (monitores em pé ficam mais estreitos).
+    public static func thumbnailSize(aspect: Double, maxWidth: Double = 256, maxHeight: Double = 140) -> CGSize {
+        let a = aspect > 0 ? aspect : 16.0 / 9.0
+        var w = maxWidth, h = maxWidth / a
+        if h > maxHeight { h = maxHeight; w = maxHeight * a }
+        return CGSize(width: w.rounded(), height: h.rounded())
+    }
+
     /// Índice da zona que melhor corresponde a um retângulo (por exemplo, o quadro atual de uma
     /// janela já normalizado). Usa a maior área de interseção relativa.
     public static func bestMatchingZoneIndex(for r: CGRect, in zones: [Zone]) -> Int? {

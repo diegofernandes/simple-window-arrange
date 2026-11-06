@@ -32,35 +32,75 @@ Decisões principais:
 - **Swift Package sem projeto Xcode**: compila com `swift build`, o script monta o `.app`.
   Fácil de revisar e de rodar em CI.
 
-## MVP (este PR)
+## Roadmap
 
-- [x] App de barra de menus (sem ícone no Dock), pede permissão de Acessibilidade.
-- [x] 7 layouts prontos: metades, terços, foco central 1·2·1, grade 2×2, quatro colunas,
-      principal + pilha, ultrawide com laterais divididas.
-- [x] Editor: lista de layouts, desenhar zonas arrastando sobre uma grade configurável,
-      dividir/remover zonas, pré-visualização na proporção do monitor real.
-- [x] Escolher layout por monitor (no editor e no menu).
-- [x] Encaixe por arraste: arrastar a janela + ⌥ mostra as zonas; soltar encaixa.
-      Com ⇧ junto, a janela ocupa várias zonas.
-- [x] Atalhos: ⌃⌥1…9 (zona N), ⌃⌥←/→ (zona anterior/seguinte, atravessando monitores),
-      ⌃⌥⇧←/→ (mover para outro monitor na zona equivalente), ⌃⌥↩ (tela inteira).
-- [x] Ajustes: espaçamento entre janelas e tecla modificadora do arraste.
-- [x] CI no GitHub Actions (macOS): testes + build universal + `.app` como artefato.
+O roadmap principal fica no documento "Roadmap — Simple Window Arrange", mantido no projeto. Esta seção é um resumo dele no repositório.
 
-## Próximos passos
+As fases andam em sequência, e cada uma só começa quando o critério de saída da anterior for cumprido. Todo item de interface segue o mesmo caminho: design, aprovação do Diego, implementação (PR com CI verde) e teste no Mac real.
 
-1. Atalhos configuráveis pelo usuário (gravar combinação de teclas).
-2. Editar zonas arrastando bordas e cantos (redimensionar sem apagar e redesenhar).
-3. Iniciar com o sistema (`SMAppService`).
-4. Ícone do app, assinatura Developer ID e notarização para distribuir sem alertas.
-5. "Cenas": salvar e restaurar um conjunto de apps em zonas específicas com um atalho.
-6. Layouts diferentes por Space/desktop.
-7. Testes de interface do editor e smoke test do encaixe em CI.
+### Fase 0: validar no Mac real (concluída em 05/11/2026)
+
+A fase passou nos 53 checks do roteiro de teste, no build `b879e0e`. Ela entrou nos PRs #1, #2 e #3.
+
+- [x] MVP: app de barra de menus, 7 layouts prontos, editor com grade, layout por monitor, encaixe por
+      arraste com ⌥ (e ⇧ para várias zonas), atalhos ⌃⌥, espaçamento e tecla configuráveis, CI no macOS.
+- [x] Roteiro de teste manual executado pelo Diego (1 e 2 monitores).
+- [x] Correções encontradas nos testes:
+  - janela maior que a zona fica alinhada à borda externa e dentro do monitor;
+  - janela de tamanho fixo menor que a zona fica centralizada;
+  - o tamanho fica certo ao mover entre monitores;
+  - "Limpar" pede confirmação.
+
+**Saiu quando:** o encaixe por arraste e por atalho funcionou em Safari, Finder, VS Code e Terminal, com 1 e com 2 monitores.
+
+### Fase 1: prioridades da revisão de design (em andamento)
+
+Cada item é implementado depois que o design dele é aprovado.
+
+- [ ] **HUD nos atalhos ⌃⌥.** Mostra uma miniatura do layout com a zona de destino. Substitui o som de alerta nos erros e avisa quando a janela não cabe na zona, mas só no encaixe por atalho.
+- [ ] **⌘Z / ⇧⌘Z no editor.** A confirmação ao "Limpar" já existe e continua.
+- [ ] **Tela de boas-vindas** com o status da permissão ao vivo. Ensina também a ordem certa do arraste: comece a arrastar e só então segure ⌥.
+- [x] Base técnica:
+  - os atalhos relatam o resultado (`SnapEvent`) a um `SnapFeedback`, e o HUD vai ser uma implementação dele;
+  - a configuração é lida de forma tolerante, então campos novos não descartam os layouts do usuário.
+
+**Sai quando:** o HUD, o desfazer e a tela de boas-vindas batem com os mockups e passam no teste no Mac real.
+
+### Fase 2: editor e ajustes
+
+- Mover e redimensionar zonas no canvas, pelas bordas e cantos.
+- Redesenho do overlay (material escuro e números em pílula), trazido da Fase 1.
+- Janela de ajustes dividida em Monitores / Layouts / Atalhos / Geral.
+- Atalhos configuráveis (gravar a combinação de teclas).
+- Miniaturas dos layouts no menu e na barra lateral.
+- Iniciar com o sistema (`SMAppService`).
+
+**Sai quando:** der para criar e ajustar um layout só com o mouse, sem apagar e redesenhar.
+
+### Fase 3: distribuição 1.0
+
+O app vai ser público e grátis, distribuído por download direto e pelo Homebrew.
+
+- Ícone final do app.
+- Assinatura Developer ID e notarização no CI.
+- Instalador `.dmg` e página de releases no GitHub.
+- Atualização automática (Sparkle) e cask no Homebrew.
+- README e uma página simples com GIFs de uso.
+
+**Sai quando:** uma pessoa baixar o `.dmg`, abrir sem alerta de segurança e receber a próxima atualização sozinha.
+
+### Fase 4: depois da 1.0
+
+- Cenas: salvar e restaurar um conjunto de apps em zonas com um atalho.
+- Layouts por Space (desktop virtual).
+- Perfis por arranjo de monitores: trocar de layout sozinho ao conectar ou desconectar um monitor.
+- Modo de arraste sem tecla, opcional (⌥ continua como padrão).
+- Testes automatizados de interface do editor e smoke test do encaixe no CI.
 
 ## Riscos conhecidos
 
-- Alguns apps impõem tamanho mínimo ou ignoram a Accessibility API; a janela pode não preencher
-  a zona exatamente.
+- Alguns apps impõem tamanho mínimo, ajustam o tamanho a uma grade (ex.: Terminal, por linhas e
+  colunas de texto) ou ignoram a Accessibility API; a janela pode não preencher a zona exatamente.
 - Com assinatura ad hoc, o macOS pode pedir a permissão de Acessibilidade de novo após cada build.
 - Segurar ⌥ **antes** de clicar na janela de outro app oculta o app ativo (comportamento do macOS);
   o recomendado é começar a arrastar e então pressionar ⌥.

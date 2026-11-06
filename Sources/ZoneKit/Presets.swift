@@ -6,6 +6,16 @@ public struct Preset: Identifiable {
     public let name: String
     public let zones: [Zone]
 
+    /// Nome curto para galerias de miniaturas (ex.: "Foco central" em vez de "Foco central (1 · 2 · 1)").
+    public var shortName: String {
+        switch id {
+        case "focus": return "Foco central"
+        case "main-stack": return "Principal + pilha"
+        case "ultrawide": return "Ultrawide"
+        default: return name
+        }
+    }
+
     public func makeLayout() -> Layout {
         // Novos UUIDs para que cada layout criado a partir do preset seja independente.
         Layout(name: name, zones: zones.map { Zone(x: $0.x, y: $0.y, width: $0.width, height: $0.height) })
@@ -46,4 +56,17 @@ public enum Presets {
                    + [Zone(x: 0.25, y: 0, width: 0.5, height: 1)]
                    + Geometry.split(Zone(x: 0.75, y: 0, width: 0.25, height: 1), axis: .horizontal, parts: 2)),
     ]
+
+    /// Layout pronto sugerido para um monitor pelo formato da área útil (tela de boas-vindas):
+    /// proporção acima de 2,1 = Ultrawide; largura acima de 2500 pt = Terços; o resto = Metades.
+    public static func suggestedPresetID(width: Double, height: Double) -> String {
+        let aspect = height > 0 ? width / height : 0
+        if aspect > 2.1 { return "ultrawide" }
+        if width > 2500 { return "thirds" }
+        return "halves"
+    }
+
+    public static func preset(id: String) -> Preset? {
+        all.first { $0.id == id }
+    }
 }
