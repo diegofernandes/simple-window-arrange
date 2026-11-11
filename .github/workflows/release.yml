@@ -1,0 +1,116 @@
+name: Release
+
+# Roda ao criar uma tag vX.Y.Z. Assina com Developer ID, notariza, monta o .dmg e cria a
+# release no GitHub como rascunho. Os segredos ficam no environment "release" (docs/RELEASE.md).
+# Este workflow nunca roda em pull_request: código de terceiros não chega perto dos segredos.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-15
+    environment: release
+    permissions:
+      contents: write # criar a release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Versão a partir da tag
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::A tag precisa ter o formato vX.Y.Z (recebido: $GITHUB_REF_NAME)"
+            exit 1
+          fi
+          echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "APP_BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Testes (ZoneKit)
+        run: swift test
+
+      - name: Importar o certificado Developer ID
+        env:
+          DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          if [[ -z "$DEVELOPER_ID_P12_BASE64" ]]; then
+            echo "::error::Segredos de assinatura ausentes. Veja docs/RELEASE.md."
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          CERT="$RUNNER_TEMP/developer-id.p12"
+          echo "$DEVELOPER_ID_P12_BASE64" | base64 --decode > "$CERT"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 3600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$CERT" -P "$DEVELOPER_ID_P12_PASSWORD" -t cert -f pkcs12 -k "$KEYCHAIN" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
+          security list-keychains -d user -s "$KEYCHAIN" login.keychain-db
+          rm -f "$CERT"
+
+      - name: Montar e assinar o app (universal)
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+        run: UNIVERSAL=1 scripts/build-app.sh
+
+      - name: Testes do app montado
+        run: scripts/smoke-test.sh
+
+      - name: Notarizar o app
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          ditto -c -k --keepParent "build/Simple Window Arrange.app" "$RUNNER_TEMP/app.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/app.zip" --wait \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          xcrun stapler staple "build/Simple Window Arrange.app"
+
+      - name: Montar, assinar e notarizar o .dmg
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          STAGE="$RUNNER_TEMP/dmg"
+          DMG="build/SimpleWindowArrange-$APP_VERSION.dmg"
+          mkdir -p "$STAGE"
+          cp -R "build/Simple Window Arrange.app" "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Simple Window Arrange" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+          codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$DMG"
+          xcrun notarytool submit "$DMG" --wait \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          xcrun stapler staple "$DMG"
+          echo "DMG=$DMG" >> "$GITHUB_ENV"
+
+      - name: Conferir com o Gatekeeper
+        run: |
+          spctl --assess --type execute -vv "build/Simple Window Arrange.app"
+          spctl --assess --type open --context context:primary-signature -vv "$DMG"
+          xcrun stapler validate "$DMG"
+
+      - name: Criar a release como rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd build && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
+          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" \
+            --draft --verify-tag --generate-notes --title "Simple Window Arrange $APP_VERSION"
+
+      - name: Apagar o keychain temporário
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true

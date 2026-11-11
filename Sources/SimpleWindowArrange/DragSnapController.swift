@@ -10,8 +10,10 @@ final class DragSnapController {
     private let overlay = ZoneOverlayController()
     private var monitors: [Any] = []
 
-    /// Janela clicada e seu quadro no momento do clique.
+    /// Janela sob o cursor e seu quadro no momento em que a tecla de encaixe apareceu no arraste.
     private var candidate: (window: AXWindow, initialFrame: CGRect)?
+    /// `true` depois de procurar a janela neste arraste, tenha achado ou não.
+    private var lookedUpCandidate = false
     /// `true` depois que confirmamos que a janela está sendo movida (não redimensionada,
     /// nem um arraste de seleção de texto).
     private var windowIsMoving = false
@@ -54,7 +56,16 @@ final class DragSnapController {
     }
 
     private func mouseDown() {
+        // Um clique comum não consulta a Accessibility API: a janela sob o cursor só é
+        // procurada quando a tecla de encaixe aparece durante um arraste (`lookUpCandidate`).
         reset()
+    }
+
+    /// Procura, uma única vez por arraste, a janela sob o cursor e guarda o quadro dela.
+    /// É a partir desse quadro que se confirma que a janela está sendo movida.
+    private func lookUpCandidate() {
+        guard !lookedUpCandidate else { return }
+        lookedUpCandidate = true
         guard AXWindow.isTrusted,
               let window = AXWindow.at(Screens.axMouseLocation),
               let frame = window.frame else { return }
@@ -62,7 +73,7 @@ final class DragSnapController {
     }
 
     private func update(flags: NSEvent.ModifierFlags) {
-        guard let candidate, NSEvent.pressedMouseButtons & 1 == 1 else { return }
+        guard NSEvent.pressedMouseButtons & 1 == 1 else { return }
 
         guard flags.contains(modifierFlag) else {
             // Soltou a tecla no meio do arraste: esconde as zonas, a janela fica onde o usuário deixar.
@@ -71,6 +82,9 @@ final class DragSnapController {
             spanAnchor = nil
             return
         }
+
+        lookUpCandidate()
+        guard let candidate else { return }
 
         if !windowIsMoving {
             guard let frame = candidate.window.frame else { return }
@@ -123,6 +137,7 @@ final class DragSnapController {
 
     private func reset() {
         candidate = nil
+        lookedUpCandidate = false
         windowIsMoving = false
         target = nil
         spanAnchor = nil

@@ -348,6 +348,19 @@ final class ConfigSafetyTests: XCTestCase {
         XCTAssertEqual(try siblings(of: store).count, 2)
     }
 
+    func testSavedConfigIsReadableOnlyByTheUser() throws {
+        let store = temporaryStore()
+        try store.save(.default)
+        func permissions(_ url: URL) throws -> Int? {
+            (try FileManager.default.attributesOfItem(atPath: url.path)[.posixPermissions] as? NSNumber)?.intValue
+        }
+        XCTAssertEqual(try permissions(store.url), 0o600)
+        XCTAssertEqual(try permissions(store.url.deletingLastPathComponent()), 0o700)
+        // Gravar de novo (arquivo novo, por ser atômico) mantém as permissões.
+        try store.save(.default)
+        XCTAssertEqual(try permissions(store.url), 0o600)
+    }
+
     func testLoadSanitizesValuesFromDisk() throws {
         let store = temporaryStore()
         try write("""

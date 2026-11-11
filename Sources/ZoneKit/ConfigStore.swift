@@ -55,11 +55,16 @@ public struct ConfigStore {
         }
     }
 
+    /// Grava a configuração. A pasta e o arquivo ficam legíveis só pelo próprio usuário.
     public func save(_ config: AppConfig) throws {
-        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
-                                                withIntermediateDirectories: true)
+        let fileManager = FileManager.default
+        let directory = url.deletingLastPathComponent()
+        try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         try encoder.encode(config).write(to: url, options: .atomic)
+        // Restringir as permissões é um cuidado a mais: se falhar, a gravação continua valendo.
+        try? fileManager.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
+        try? fileManager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 }
