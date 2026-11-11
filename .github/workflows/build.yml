@@ -25,8 +25,8 @@ jobs:
       - name: Montar o app (universal)
         run: UNIVERSAL=1 scripts/build-app.sh
 
-      - name: Conferir hardened runtime
-        run: codesign -dv "build/Simple Window Arrange.app" 2>&1 | grep "flags=.*runtime"
+      - name: Testes do app montado (assinatura, injeção de código, configuração)
+        run: scripts/smoke-test.sh
 
       - name: Compactar
         run: cd build && ditto -c -k --keepParent "Simple Window Arrange.app" SimpleWindowArrange.zip

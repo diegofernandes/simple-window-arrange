@@ -52,6 +52,7 @@ Requer macOS 13+ e Xcode 15+ (ou as Command Line Tools com Swift 5.9+).
 ```sh
 swift test                 # testes da lógica de zonas
 scripts/build-app.sh       # gera "build/Simple Window Arrange.app"
+scripts/smoke-test.sh      # confere assinatura e proteção contra injeção de código no app gerado
 open "build/Simple Window Arrange.app"
 ```
 
