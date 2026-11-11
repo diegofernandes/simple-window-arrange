@@ -3,7 +3,9 @@
 #
 # 1. Assinatura: hardened runtime ligado e nenhum entitlement.
 # 2. Injeção de código: uma biblioteca passada por DYLD_INSERT_LIBRARIES não pode ser
-#    carregada pelo app. Um controle sem hardened runtime prova que o teste detecta a injeção.
+#    carregada pelo app. Um controle sem hardened runtime prova que o teste detecta a injeção,
+#    e outro mostra se o sistema aplica o hardened runtime; se não aplica, o resultado sai
+#    como inconclusivo em vez de aprovado.
 # 3. Configuração (só no CI, porque mexe no config.json real do usuário): o app abre com
 #    valores absurdos e guarda um arquivo ilegível em vez de sobrescrevê-lo.
 #
@@ -79,11 +81,30 @@ stop
 [[ -f "$WORK/controle.txt" ]] || fail "o controle não carregou a biblioteca; o teste de injeção não prova nada neste sistema"
 pass "controle sem hardened runtime carrega a biblioteca (o teste detecta a injeção)"
 
+# Segundo controle: quem barra a injeção é o macOS, não o app. Um programa mínimo assinado
+# com hardened runtime mostra se este sistema aplica a proteção. Em máquinas com a Proteção
+# da Integridade do Sistema (SIP) desligada, como algumas máquinas virtuais de CI, ele não aplica.
+cat >"$WORK/hello.c" <<'HELLO'
+int main(void) { return 0; }
+HELLO
+clang "$WORK/hello.c" -o "$WORK/hello"
+codesign --force --options runtime --sign - "$WORK/hello"
+DYLD_INSERT_LIBRARIES="$WORK/probe.dylib" SWA_PROBE_MARKER="$WORK/hello.txt" "$WORK/hello" || true
+echo "SIP: $(csrutil status 2>&1 || true)"
+
 launch "$APP" DYLD_INSERT_LIBRARIES="$WORK/probe.dylib" SWA_PROBE_MARKER="$WORK/app.txt"
 is_running || { cat "$WORK/app.log" >&2; fail "o app fechou sozinho ao abrir"; }
 stop
-[[ ! -f "$WORK/app.txt" ]] || fail "o app carregou uma biblioteca injetada por DYLD_INSERT_LIBRARIES"
-pass "o app ignora DYLD_INSERT_LIBRARIES e continua aberto"
+pass "o app abre e continua aberto"
+
+if [[ -f "$WORK/hello.txt" ]]; then
+  MESSAGE="este sistema não aplica o hardened runtime (um programa mínimo com hardened runtime também carregou a biblioteca); a proteção contra injeção não pôde ser conferida aqui"
+  echo "INCONCLUSIVO: $MESSAGE"
+  if [[ "${GITHUB_ACTIONS:-}" == "true" ]]; then echo "::warning title=Teste de injeção inconclusivo::$MESSAGE"; fi
+else
+  [[ ! -f "$WORK/app.txt" ]] || fail "o app carregou uma biblioteca injetada por DYLD_INSERT_LIBRARIES"
+  pass "o app ignora DYLD_INSERT_LIBRARIES"
+fi
 
 echo "== 3. Configuração =="
 if [[ "${CI:-}" != "true" ]]; then
