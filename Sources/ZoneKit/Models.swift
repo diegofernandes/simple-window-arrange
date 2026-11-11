@@ -37,6 +37,32 @@ public struct Zone: Codable, Hashable, Identifiable {
         z.y = min(max(z.y, 0), 1 - z.height)
         return z
     }
+
+    /// Menor lado aceito para uma zona lida do disco (normalizado).
+    public static let minimumLoadedSize = 0.001
+
+    /// Zona segura para uso depois de lida do disco: `nil` se algum valor não for finito; se
+    /// estiver fora de 0...1 ou pequena demais, volta ajustada por `clamped`. Uma zona já
+    /// válida volta idêntica, sem nenhum arredondamento.
+    public func sanitized() -> Zone? {
+        guard x.isFinite, y.isFinite, width.isFinite, height.isFinite else { return nil }
+        let tolerance = 1e-6
+        let minSize = Self.minimumLoadedSize
+        let valid = x >= -tolerance && y >= -tolerance
+            && width >= minSize && height >= minSize
+            && x + width <= 1 + tolerance && y + height <= 1 + tolerance
+        return valid ? self : clamped(minSize: minSize)
+    }
+}
+
+/// Elemento de lista (ou valor de dicionário) que, se inválido, vira `nil` em vez de invalidar
+/// a lista inteira. Usado para que um item corrompido no arquivo não apague os outros.
+struct Lossy<T: Decodable>: Decodable {
+    let value: T?
+
+    init(from decoder: Decoder) throws {
+        value = try? T(from: decoder)
+    }
 }
 
 extension Zone {
@@ -61,6 +87,39 @@ public struct Layout: Codable, Hashable, Identifiable {
         self.id = id
         self.name = name
         self.zones = zones
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, zones
+    }
+
+    /// Decodificação tolerante: uma zona inválida é descartada sem levar o layout junto, e um
+    /// layout sem nome ou sem lista de zonas continua carregando.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let zones = (try? c.decodeIfPresent([Lossy<Zone>].self, forKey: .zones)) ?? []
+        self.init(id: try c.decode(UUID.self, forKey: .id),
+                  name: (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "Layout",
+                  zones: zones.compactMap(\.value))
+    }
+
+    /// Limites aplicados ao que é lido do disco.
+    public static let maxZones = 100
+    public static let maxNameLength = 100
+
+    /// Layout seguro para uso depois de lido do disco: zonas ajustadas por `Zone.sanitized`,
+    /// sem ids repetidos, no máximo `maxZones`, e nome com no máximo `maxNameLength` caracteres.
+    public func sanitized() -> Layout {
+        var seen = Set<UUID>()
+        var result = self
+        result.name = String(name.prefix(Self.maxNameLength))
+        result.zones = []
+        for zone in zones {
+            guard result.zones.count < Self.maxZones else { break }
+            guard let safe = zone.sanitized(), seen.insert(safe.id).inserted else { continue }
+            result.zones.append(safe)
+        }
+        return result
     }
 
     /// Zonas em ordem de leitura (de cima para baixo, da esquerda para a direita).
@@ -128,14 +187,39 @@ public struct AppConfig: Codable, Equatable {
     /// invalidar o arquivo inteiro e apagar os layouts do usuário.
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        let layouts = try c.decodeIfPresent([Layout].self, forKey: .layouts) ?? []
-        self.init(layouts: layouts,
-                  screenAssignments: try c.decodeIfPresent([String: UUID].self, forKey: .screenAssignments) ?? [:],
-                  defaultLayoutID: try c.decodeIfPresent(UUID.self, forKey: .defaultLayoutID),
-                  gap: try c.decodeIfPresent(Double.self, forKey: .gap) ?? 8,
+        // Um layout, uma atribuição ou um valor avulso inválido é descartado sozinho.
+        let layouts = (try? c.decodeIfPresent([Lossy<Layout>].self, forKey: .layouts)) ?? []
+        let assignments = (try? c.decodeIfPresent([String: Lossy<UUID>].self, forKey: .screenAssignments)) ?? [:]
+        self.init(layouts: layouts.compactMap(\.value),
+                  screenAssignments: assignments.compactMapValues(\.value),
+                  defaultLayoutID: try? c.decodeIfPresent(UUID.self, forKey: .defaultLayoutID),
+                  gap: (try? c.decodeIfPresent(Double.self, forKey: .gap)) ?? 8,
                   dragModifier: (try? c.decodeIfPresent(DragModifier.self, forKey: .dragModifier)) ?? .option,
                   showShortcutHUD: (try? c.decodeIfPresent(Bool.self, forKey: .showShortcutHUD)) ?? true,
                   hasCompletedOnboarding: (try? c.decodeIfPresent(Bool.self, forKey: .hasCompletedOnboarding)) ?? false)
+    }
+
+    /// Limites aplicados ao que é lido do disco. O espaçamento segue o controle do editor.
+    public static let gapRange: ClosedRange<Double> = 0...40
+    public static let maxLayouts = 100
+
+    /// Configuração segura para uso depois de lida do disco: espaçamento dentro de `gapRange`,
+    /// layouts ajustados por `Layout.sanitized`, sem ids repetidos e no máximo `maxLayouts`.
+    /// Uma configuração já válida volta idêntica.
+    public func sanitized() -> AppConfig {
+        var seen = Set<UUID>()
+        var result = self
+        result.layouts = []
+        for layout in layouts {
+            guard result.layouts.count < Self.maxLayouts else { break }
+            guard seen.insert(layout.id).inserted else { continue }
+            result.layouts.append(layout.sanitized())
+        }
+        result.gap = gap.isFinite ? min(max(gap, Self.gapRange.lowerBound), Self.gapRange.upperBound) : 8
+        if let id = defaultLayoutID, !result.layouts.contains(where: { $0.id == id }) {
+            result.defaultLayoutID = result.layouts.first?.id
+        }
+        return result
     }
 
     public static var `default`: AppConfig {

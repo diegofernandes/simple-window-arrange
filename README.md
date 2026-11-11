@@ -34,6 +34,17 @@ grandes (ultrawide, 4K, 5K). Fica na barra de menus.
 
 A configuração fica em `~/Library/Application Support/SimpleWindowArrange/config.json`.
 
+## Privacidade e segurança
+
+- O app não usa a rede e não coleta nem envia nenhum dado.
+- A permissão de Acessibilidade é usada só para ler a posição e o tamanho das janelas e para
+  movê-las. O app não lê o conteúdo nem o título das janelas e não registra o que você digita:
+  os atalhos são registrados no sistema um a um, sem monitorar o teclado.
+- A única coisa gravada em disco é o `config.json` acima (layouts, espaçamento e o layout de
+  cada monitor). Se esse arquivo ficar ilegível, o app o guarda como `config.invalido-<data>.json`
+  na mesma pasta e volta aos layouts padrão.
+- Para relatar uma falha de segurança, veja [SECURITY.md](SECURITY.md).
+
 ## Compilar
 
 Requer macOS 13+ e Xcode 15+ (ou as Command Line Tools com Swift 5.9+).
@@ -41,6 +52,7 @@ Requer macOS 13+ e Xcode 15+ (ou as Command Line Tools com Swift 5.9+).
 ```sh
 swift test                 # testes da lógica de zonas
 scripts/build-app.sh       # gera "build/Simple Window Arrange.app"
+scripts/smoke-test.sh      # confere assinatura e proteção contra injeção de código no app gerado
 open "build/Simple Window Arrange.app"
 ```
 

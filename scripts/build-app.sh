@@ -23,8 +23,20 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/$EXECUTABLE" "$APP/Contents/MacOS/$EXECUTABLE"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
-# Assinatura ad hoc: suficiente para rodar localmente e para a permissão de Acessibilidade.
-# Para distribuir, troque "-" por uma identidade "Developer ID Application".
-codesign --force --sign "${CODESIGN_IDENTITY:--}" "$APP"
+# Hardened runtime (--options runtime) sempre ligado e nenhum entitlement: impede que outro
+# processo carregue código dentro do app (DYLD_INSERT_LIBRARIES) e herde a permissão de
+# Acessibilidade. Não adicione entitlements de exceção sem revisão de segurança.
+#
+# Sem CODESIGN_IDENTITY a assinatura é ad hoc: suficiente para rodar localmente.
+# Para distribuir, defina CODESIGN_IDENTITY="Developer ID Application: Nome (TEAMID)";
+# nesse caso a assinatura leva carimbo de tempo, exigido pela notarização.
+IDENTITY="${CODESIGN_IDENTITY:--}"
+if [[ "$IDENTITY" == "-" ]]; then
+  TIMESTAMP="--timestamp=none"
+else
+  TIMESTAMP="--timestamp"
+fi
+codesign --force --options runtime "$TIMESTAMP" --sign "$IDENTITY" "$APP"
+codesign --verify --strict "$APP"
 
 echo "App gerado em: $APP"

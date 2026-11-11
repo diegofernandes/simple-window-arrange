@@ -15,6 +15,16 @@ struct AXWindow {
         return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
     }
 
+    /// Tempo máximo de espera por uma resposta de outro app.
+    static let messagingTimeout: Float = 0.25
+
+    /// Define o tempo máximo de espera para todas as chamadas da Accessibility API deste
+    /// processo (é o que o elemento "system wide" significa aqui). Sem isso vale o padrão do
+    /// sistema, de vários segundos, e um app travado seguraria os atalhos e a interface.
+    static func configureMessagingTimeout() {
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
+    }
+
     /// Janela em foco do app ativo.
     static func focused() -> AXWindow? {
         guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
@@ -28,8 +38,7 @@ struct AXWindow {
     /// Janela sob um ponto da tela (coordenadas AX).
     static func at(_ point: CGPoint) -> AXWindow? {
         let systemWide = AXUIElementCreateSystemWide()
-        // Evita travar a interface se o app sob o cursor não responder.
-        AXUIElementSetMessagingTimeout(systemWide, 0.25)
+        // O tempo máximo de espera é definido na inicialização (`configureMessagingTimeout`).
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &hit) == .success,
               let hit else { return nil }
