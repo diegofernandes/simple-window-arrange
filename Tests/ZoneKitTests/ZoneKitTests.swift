@@ -264,7 +264,9 @@ final class ConfigSafetyTests: XCTestCase {
     }
 
     func testDefaultConfigIsUnchangedBySanitizing() {
-        XCTAssertEqual(AppConfig.default.sanitized(), AppConfig.default)
+        // `AppConfig.default` cria ids novos a cada chamada: compara a mesma instância.
+        let config = AppConfig.default
+        XCTAssertEqual(config.sanitized(), config)
     }
 
     func testInvalidZoneIsDroppedWithoutLosingTheLayout() throws {
