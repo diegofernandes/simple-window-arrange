@@ -245,3 +245,116 @@ final class ReadingOrderTests: XCTestCase {
         XCTAssertEqual(layout.orderedZones.map(\.id), sorted.map(\.id))
     }
 }
+
+final class ConfigSafetyTests: XCTestCase {
+    private func temporaryStore() -> ConfigStore {
+        ConfigStore(url: FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString)
+            .appendingPathComponent("config.json"))
+    }
+
+    private func write(_ json: String, to store: ConfigStore) throws {
+        try FileManager.default.createDirectory(at: store.url.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try Data(json.utf8).write(to: store.url)
+    }
+
+    private func siblings(of store: ConfigStore) throws -> [String] {
+        try FileManager.default.contentsOfDirectory(atPath: store.url.deletingLastPathComponent().path).sorted()
+    }
+
+    func testDefaultConfigIsUnchangedBySanitizing() {
+        XCTAssertEqual(AppConfig.default.sanitized(), AppConfig.default)
+    }
+
+    func testInvalidZoneIsDroppedWithoutLosingTheLayout() throws {
+        let json = """
+        {"layouts":[{"id":"6F1C2D7E-0000-4000-8000-000000000001","name":"Meu","zones":[
+          {"id":"6F1C2D7E-0000-4000-8000-000000000002","x":0,"y":0,"width":0.5,"height":1},
+          {"id":"6F1C2D7E-0000-4000-8000-000000000003","x":0.5,"y":0,"height":1},
+          "lixo"]}]}
+        """
+        let config = try JSONDecoder().decode(AppConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.layouts.count, 1)
+        XCTAssertEqual(config.layouts[0].zones.count, 1)
+    }
+
+    func testInvalidLayoutAndWrongTypesDoNotLoseTheOthers() throws {
+        let json = """
+        {"layouts":[{"name":"Sem id","zones":[]},
+                    {"id":"6F1C2D7E-0000-4000-8000-000000000001","name":"Meu","zones":[{"id":"6F1C2D7E-0000-4000-8000-000000000002","x":0,"y":0,"width":1,"height":1}]}],
+         "gap":"largo","defaultLayoutID":42,
+         "screenAssignments":{"a":"6F1C2D7E-0000-4000-8000-000000000001","b":"não é uuid"}}
+        """
+        let config = try JSONDecoder().decode(AppConfig.self, from: Data(json.utf8))
+        XCTAssertEqual(config.layouts.map(\.name), ["Meu"])
+        XCTAssertEqual(config.gap, 8)
+        XCTAssertEqual(config.defaultLayoutID, config.layouts[0].id)
+        XCTAssertEqual(Array(config.screenAssignments.keys), ["a"])
+    }
+
+    func testSanitizingClampsGapAndZones() {
+        let inside = Zone(x: 0.25, y: 0, width: 0.5, height: 1)
+        let outside = Zone(x: 3, y: -2, width: 1e300, height: 0)
+        let layout = Layout(name: String(repeating: "n", count: 500), zones: [inside, outside, inside])
+        var config = AppConfig(layouts: [layout, layout], gap: 1e300)
+        config.defaultLayoutID = UUID()
+
+        let safe = config.sanitized()
+        XCTAssertEqual(safe.gap, 40)
+        XCTAssertEqual(AppConfig(layouts: [layout], gap: -5).sanitized().gap, 0)
+        XCTAssertEqual(safe.layouts.count, 1, "ids de layout repetidos são descartados")
+        XCTAssertEqual(safe.defaultLayoutID, layout.id)
+        XCTAssertEqual(safe.layouts[0].name.count, Layout.maxNameLength)
+
+        let zones = safe.layouts[0].zones
+        XCTAssertEqual(zones.count, 2, "ids de zona repetidos são descartados")
+        XCTAssertEqual(zones[0], inside)
+        for z in zones {
+            XCTAssertGreaterThanOrEqual(z.x, 0)
+            XCTAssertGreaterThanOrEqual(z.y, 0)
+            XCTAssertGreaterThan(z.width, 0)
+            XCTAssertGreaterThan(z.height, 0)
+            XCTAssertLessThanOrEqual(z.x + z.width, 1 + 1e-9)
+            XCTAssertLessThanOrEqual(z.y + z.height, 1 + 1e-9)
+        }
+    }
+
+    func testSanitizingLimitsZoneCount() {
+        let zones = (0..<(Layout.maxZones + 20)).map { _ in Zone(x: 0, y: 0, width: 1, height: 1) }
+        XCTAssertEqual(Layout(name: "muitas", zones: zones).sanitized().zones.count, Layout.maxZones)
+    }
+
+    func testNonFiniteZoneIsDropped() {
+        XCTAssertNil(Zone(x: .nan, y: 0, width: 1, height: 1).sanitized())
+        XCTAssertNil(Zone(x: 0, y: 0, width: .infinity, height: 1).sanitized())
+    }
+
+    func testUnreadableConfigIsSetAsideInsteadOfOverwritten() throws {
+        let store = temporaryStore()
+        try write("{ isto não é json", to: store)
+
+        XCTAssertEqual(store.load().layouts.count, Presets.all.count)
+        let files = try siblings(of: store)
+        XCTAssertEqual(files.count, 1)
+        XCTAssertTrue(files[0].hasPrefix("config.invalido-"), files[0])
+        let kept = try String(contentsOf: store.url.deletingLastPathComponent().appendingPathComponent(files[0]))
+        XCTAssertEqual(kept, "{ isto não é json")
+
+        // A gravação seguinte cria um arquivo novo e não toca na cópia guardada.
+        try store.save(.default)
+        XCTAssertEqual(try siblings(of: store).count, 2)
+    }
+
+    func testLoadSanitizesValuesFromDisk() throws {
+        let store = temporaryStore()
+        try write("""
+        {"layouts":[{"id":"6F1C2D7E-0000-4000-8000-000000000001","name":"Meu","zones":[{"id":"6F1C2D7E-0000-4000-8000-000000000002","x":5,"y":0,"width":0.5,"height":1}]}],
+         "gap":1e300}
+        """, to: store)
+        let config = store.load()
+        XCTAssertEqual(config.gap, 40)
+        XCTAssertEqual(config.layouts[0].zones[0].x, 0.5)
+        XCTAssertEqual(try siblings(of: store), ["config.json"])
+    }
+}

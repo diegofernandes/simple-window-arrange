@@ -5,11 +5,16 @@ on:
     branches: [main]
   pull_request:
 
+# Este workflow só compila e testa: não recebe segredos e o token só lê o repositório.
+# Assinatura e notarização ficam num workflow de release separado, nunca em pull_request.
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Versão do Swift
         run: swift --version
@@ -20,10 +25,13 @@ jobs:
       - name: Montar o app (universal)
         run: UNIVERSAL=1 scripts/build-app.sh
 
+      - name: Conferir hardened runtime
+        run: codesign -dv "build/Simple Window Arrange.app" 2>&1 | grep "flags=.*runtime"
+
       - name: Compactar
         run: cd build && ditto -c -k --keepParent "Simple Window Arrange.app" SimpleWindowArrange.zip
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: SimpleWindowArrange
           path: build/SimpleWindowArrange.zip

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
+        AXWindow.configureMessagingTimeout()
         snapper.feedback = ShortcutHUD(state: state)
         DefaultHotKeys.install(on: hotKeys, snapper: snapper)
         dragSnap.start()
