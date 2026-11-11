@@ -70,3 +70,7 @@ Cada build do GitHub Actions também publica o `.app` compactado como artefato.
 - `Sources/ZoneKit` — modelo, geometria, presets e persistência (sem AppKit, com testes).
 - `Sources/SimpleWindowArrange` — app: barra de menus, Accessibility API, atalhos, overlay e editor.
 - `docs/PLANO.md` — plano, decisões de arquitetura e próximos passos.
+
+## Licença
+
+[MIT](LICENSE).

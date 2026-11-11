@@ -82,9 +82,18 @@ Cada item é implementado depois que o design dele é aprovado.
 O app vai ser público e grátis, distribuído por download direto e pelo Homebrew.
 
 - Ícone final do app.
-- Assinatura Developer ID e notarização no CI.
-- Instalador `.dmg` e página de releases no GitHub.
-- Atualização automática (Sparkle) e cask no Homebrew.
+- Assinatura Developer ID e notarização no CI. O workflow `release.yml` já existe e roda ao
+  criar uma tag `vX.Y.Z`; falta a conta no Apple Developer Program e os segredos
+  (veja `docs/RELEASE.md`).
+- Instalador `.dmg` e página de releases no GitHub (o workflow cria a release como rascunho).
+- Atualização automática (Sparkle) e cask no Homebrew. Requisitos de segurança do Sparkle,
+  porque um app com permissão de Acessibilidade que baixa e executa código é um alvo valioso:
+  - Sparkle 2, com a versão fixada no `Package.resolved`;
+  - atualizações assinadas com EdDSA, além do Developer ID e da notarização;
+  - appcast e downloads só por HTTPS;
+  - chave privada do EdDSA fora do repositório, guardada só no environment `release`;
+  - `CFBundleVersion` crescente a cada release (o workflow usa o número da execução);
+  - nenhum entitlement de exceção ao hardened runtime sem revisão de segurança.
 - README e uma página simples com GIFs de uso.
 
 **Sai quando:** uma pessoa baixar o `.dmg`, abrir sem alerta de segurança e receber a próxima atualização sozinha.
@@ -102,5 +111,9 @@ O app vai ser público e grátis, distribuído por download direto e pelo Homebr
 - Alguns apps impõem tamanho mínimo, ajustam o tamanho a uma grade (ex.: Terminal, por linhas e
   colunas de texto) ou ignoram a Accessibility API; a janela pode não preencher a zona exatamente.
 - Com assinatura ad hoc, o macOS pode pedir a permissão de Acessibilidade de novo após cada build.
+- O app não pode usar o sandbox (a Accessibility API não move janelas de outros apps a partir
+  de um app em sandbox). A proteção é o hardened runtime sem entitlements, conferido por
+  `scripts/smoke-test.sh`. A máquina do CI tem o SIP desligado e não aplica o hardened runtime,
+  então o teste de injeção só dá veredito num Mac real.
 - Segurar ⌥ **antes** de clicar na janela de outro app oculta o app ativo (comportamento do macOS);
   o recomendado é começar a arrastar e então pressionar ⌥.
