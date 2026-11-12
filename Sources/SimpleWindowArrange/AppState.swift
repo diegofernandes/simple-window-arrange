@@ -7,9 +7,15 @@ final class AppState: ObservableObject {
     @Published var config: AppConfig {
         didSet {
             guard config != oldValue else { return }
+            if config.dragModifier != oldValue.dragModifier { refreshNativeTilingConflict() }
             scheduleSave()
         }
     }
+
+    /// A tecla de arraste é ⌥ e o encaixe nativo do macOS 15+ também usa ⌥ (ver `NativeTiling`).
+    /// Atualizada por `refreshNativeTilingConflict()` ao abrir o menu, o editor e as boas-vindas,
+    /// ao voltar de outro app (ex.: Ajustes do Sistema) e ao trocar a tecla.
+    @Published private(set) var nativeTilingConflict = false
 
     let store: ConfigStore
 
@@ -20,7 +26,21 @@ final class AppState: ObservableObject {
 
     init(store: ConfigStore = ConfigStore(url: ConfigStore.defaultURL)) {
         self.store = store
-        self.config = store.load()
+        var config = store.load()
+        // Instalação nova: no macOS 15+ com o encaixe nativo por ⌥ ligado, começa com ⌃.
+        // Gravada já, para valer como escolha do usuário mesmo que a opção do sistema mude depois.
+        let isFreshInstall = !FileManager.default.fileExists(atPath: store.url.path)
+        if isFreshInstall {
+            config.dragModifier = NativeTilingCheck.initialDragModifier
+        }
+        self.config = config
+        if isFreshInstall { scheduleSave() }
+        refreshNativeTilingConflict()
+    }
+
+    func refreshNativeTilingConflict() {
+        let now = NativeTilingCheck.conflicts(with: config.dragModifier)
+        if nativeTilingConflict != now { nativeTilingConflict = now }
     }
 
     func layout(for screen: NSScreen) -> Layout? {

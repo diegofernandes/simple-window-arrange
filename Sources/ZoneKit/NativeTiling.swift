@@ -21,4 +21,11 @@ public enum NativeTiling {
         guard dragModifier == .option, macOSMajorVersion >= firstMacOSMajorVersion else { return false }
         return optionAcceleratorSetting ?? true
     }
+
+    /// Tecla de arraste de uma instalação nova (sem config.json): ⌃ Control quando ⌥ entraria
+    /// em conflito com o encaixe nativo, ⌥ nos outros casos. Quem já usa o app mantém a sua.
+    public static func initialDragModifier(macOSMajorVersion: Int, optionAcceleratorSetting: Bool?) -> DragModifier {
+        conflicts(dragModifier: .option, macOSMajorVersion: macOSMajorVersion,
+                  optionAcceleratorSetting: optionAcceleratorSetting) ? .control : .option
+    }
 }

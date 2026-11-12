@@ -15,7 +15,7 @@ struct WelcomeView: View {
                 switch model.step {
                 case .permission: PermissionStep(model: model)
                 case .monitors: MonitorsStep(model: model)
-                case .tryIt: TryItStep()
+                case .tryIt: TryItStep(model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -328,27 +328,41 @@ struct ZonePreview: View {
 // MARK: - Passo 3: experimente
 
 private struct TryItStep: View {
+    @ObservedObject var model: WelcomeModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var key: DragModifier { model.state.config.dragModifier }
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Arraste uma janela e segure ⌥")
+            Text("Arraste uma janela e segure \(key.symbol)")
                 .font(.system(size: 22, weight: .semibold))
                 .padding(.top, 20)
 
             if reduceMotion {
-                DragDemoFrames()
+                DragDemoFrames(key: key.symbol)
                     .frame(height: 170)
             } else {
-                DragDemoAnimation()
+                DragDemoAnimation(key: key.symbol)
                     .frame(width: 330, height: 180)
-                    .accessibilityLabel("Animação: uma janela é arrastada, a tecla Option é pressionada, as zonas aparecem e a janela encaixa numa zona.")
+                    .accessibilityLabel("Animação: uma janela é arrastada, a tecla \(key.spokenName) é pressionada, as zonas aparecem e a janela encaixa numa zona.")
             }
 
-            Label("Segure ⌥ depois de começar a arrastar. Antes do clique, o macOS esconde o app.",
-                  systemImage: "info.circle")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+            if model.state.nativeTilingConflict {
+                NativeTilingWarningBox(
+                    title: "Antes, resolva um conflito",
+                    message: "O macOS também usa ⌥ ao arrastar janelas, e o encaixe dele passa na frente das suas zonas.",
+                    settingsButton: "Abrir Ajustes",
+                    onOpenSettings: NativeTilingCheck.openSettings,
+                    onUseControl: { model.state.config.dragModifier = .control }
+                )
+                .frame(maxWidth: 520)
+            } else {
+                Label("Segure \(key.symbol) depois de começar a arrastar. Antes do clique, o macOS esconde o app.",
+                      systemImage: "info.circle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
 
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
@@ -385,10 +399,12 @@ private let demoZones = Presets.columns(3)
 /// Laço de 6 s: o cursor pega a janela pela barra de título, arrasta, a tecla ⌥ aparece,
 /// as zonas acendem e a janela encaixa na zona da direita.
 private struct DragDemoAnimation: View {
+    let key: String
+
     var body: some View {
         TimelineView(.animation) { context in
             let t = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 6)
-            DemoScene(t: t)
+            DemoScene(t: t, key: key)
         }
     }
 }
@@ -396,6 +412,8 @@ private struct DragDemoAnimation: View {
 private struct DemoScene: View {
     /// Tempo no laço, de 0 a 6 s.
     let t: Double
+    /// Símbolo da tecla de arraste mostrado na tecla da animação.
+    let key: String
 
     var body: some View {
         GeometryReader { geo in
@@ -446,7 +464,7 @@ private struct DemoScene: View {
                     .opacity(snapP > 0.99 ? 0 : fade)
 
                 if showOption {
-                    KeyCap(label: "⌥")
+                    KeyCap(label: key)
                         .position(x: size.width - 26, y: size.height - 22)
                 }
             }
@@ -505,17 +523,19 @@ private struct KeyCap: View {
 
 /// Com Reduzir movimento: três quadros estáticos numerados.
 private struct DragDemoFrames: View {
+    let key: String
+
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             frame(t: 1.6, caption: "1. Comece a arrastar pela barra de título")
-            frame(t: 3.2, caption: "2. Só então segure ⌥: as zonas aparecem")
+            frame(t: 3.2, caption: "2. Só então segure \(key): as zonas aparecem")
             frame(t: 4.8, caption: "3. Solte sobre a zona para encaixar")
         }
     }
 
     private func frame(t: Double, caption: String) -> some View {
         VStack(spacing: 6) {
-            DemoScene(t: t)
+            DemoScene(t: t, key: key)
                 .frame(width: 190, height: 110)
                 .accessibilityHidden(true)
             Text(caption)

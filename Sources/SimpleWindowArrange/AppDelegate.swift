@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ZoneKit
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -10,6 +11,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var editor: EditorWindowController?
     private var welcome: WelcomeWindowController?
     private var trustTimer: Timer?
+    /// Ponto laranja no ícone da barra de menus: falta a permissão ou há conflito com o ⌥ do macOS.
+    private let attentionDot = NSView()
+    private var observers: [AnyCancellable] = []
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -21,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let menu = NSMenu()
         menu.delegate = self
         statusItem.menu = menu
+        installAttentionDot()
 
         AXWindow.configureMessagingTimeout()
         snapper.feedback = ShortcutHUD(state: state)
@@ -34,8 +39,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 guard AXWindow.isTrusted else { return }
                 timer.invalidate()
                 self?.dragSnap.start()
+                self?.updateAttentionDot()
             }
         }
+
+        // O conflito com o ⌥ do macOS é reconsultado ao trocar de app (ex.: ao voltar dos Ajustes
+        // do Sistema) e o ponto acompanha o resultado.
+        NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .sink { [weak self] _ in
+                self?.state.refreshNativeTilingConflict()
+                self?.updateAttentionDot()
+            }
+            .store(in: &observers)
+        state.$nativeTilingConflict
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateAttentionDot() }
+            .store(in: &observers)
 
         if !state.config.hasCompletedOnboarding {
             showWelcome(permissionOnly: false)
@@ -54,9 +74,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
+        state.refreshNativeTilingConflict()
+        updateAttentionDot()
 
         if !AXWindow.isTrusted {
             menu.addItem(item("⚠️ Conceder permissão de Acessibilidade…", #selector(openAccessibilitySettings)))
+            menu.addItem(.separator())
+        }
+
+        // Depois do aviso de permissão, quando os dois faltam.
+        if state.nativeTilingConflict {
+            addNativeTilingWarning(to: menu)
             menu.addItem(.separator())
         }
 
@@ -99,6 +127,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
         menu.addItem(item("Sair do Simple Window Arrange", #selector(quit), key: "q"))
+    }
+
+    /// Cabeçalho não clicável com triângulo laranja, uma linha de explicação e as duas ações.
+    private func addNativeTilingWarning(to menu: NSMenu) {
+        let header = NSMenuItem(title: "O macOS também usa ⌥ ao arrastar", action: nil, keyEquivalent: "")
+        let triangle = NSImage(systemSymbolName: "exclamationmark.triangle.fill", accessibilityDescription: "Aviso")
+        header.image = triangle?.withSymbolConfiguration(.init(paletteColors: [.systemOrange]))
+        header.attributedTitle = NSAttributedString(string: header.title, attributes: [
+            .font: NSFont.systemFont(ofSize: NSFont.menuFont(ofSize: 0).pointSize, weight: .semibold),
+            .foregroundColor: NSColor.labelColor,
+        ])
+        header.isEnabled = false
+        menu.addItem(header)
+
+        let detail = NSMenuItem(title: "O encaixe do sistema passa na frente das suas zonas.", action: nil, keyEquivalent: "")
+        detail.attributedTitle = NSAttributedString(string: detail.title, attributes: [
+            .font: NSFont.menuFont(ofSize: NSFont.smallSystemFontSize),
+            .foregroundColor: NSColor.secondaryLabelColor,
+        ])
+        detail.isEnabled = false
+        menu.addItem(detail)
+
+        menu.addItem(item("Abrir Ajustes de Janelas…", #selector(openWindowSettings)))
+        menu.addItem(item("Usar ⌃ Control para encaixar", #selector(useControlForDrag)))
+    }
+
+    @objc private func openWindowSettings() {
+        NativeTilingCheck.openSettings()
+    }
+
+    /// Pelo editor quando ele existe, para a troca entrar no ⌘Z como "Tecla de arraste".
+    @objc private func useControlForDrag() {
+        if let editor {
+            editor.model.setDragModifier(.control)
+        } else {
+            state.config.dragModifier = .control
+        }
+    }
+
+    private func installAttentionDot() {
+        guard let button = statusItem.button else { return }
+        let size: CGFloat = 7
+        attentionDot.wantsLayer = true
+        attentionDot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+        attentionDot.layer?.cornerRadius = size / 2
+        attentionDot.translatesAutoresizingMaskIntoConstraints = false
+        attentionDot.isHidden = true
+        button.addSubview(attentionDot)
+        NSLayoutConstraint.activate([
+            attentionDot.widthAnchor.constraint(equalToConstant: size),
+            attentionDot.heightAnchor.constraint(equalToConstant: size),
+            attentionDot.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -2),
+            attentionDot.topAnchor.constraint(equalTo: button.topAnchor, constant: 3),
+        ])
+        updateAttentionDot()
+    }
+
+    private func updateAttentionDot() {
+        let needsAttention = !AXWindow.isTrusted || state.nativeTilingConflict
+        attentionDot.isHidden = !needsAttention
+        statusItem?.button?.setAccessibilityValue(needsAttention ? "Requer atenção" : nil)
     }
 
     private func item(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {

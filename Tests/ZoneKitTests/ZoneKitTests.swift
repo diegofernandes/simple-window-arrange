@@ -394,4 +394,16 @@ final class NativeTilingTests: XCTestCase {
             XCTAssertFalse(NativeTiling.conflicts(dragModifier: modifier, macOSMajorVersion: 27, optionAcceleratorSetting: nil))
         }
     }
+
+    func testFreshInstallStartsWithControlOnlyWhenOptionWouldConflict() {
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 27, optionAcceleratorSetting: nil), .control)
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 15, optionAcceleratorSetting: true), .control)
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 27, optionAcceleratorSetting: false), .option)
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 13, optionAcceleratorSetting: nil), .option)
+    }
+
+    func testDragModifierSymbols() {
+        XCTAssertEqual(DragModifier.option.symbol, "⌥")
+        XCTAssertEqual(DragModifier.control.symbol, "⌃")
+    }
 }

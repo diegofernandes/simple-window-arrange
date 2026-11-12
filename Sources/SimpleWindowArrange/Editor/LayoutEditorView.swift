@@ -54,9 +54,13 @@ struct LayoutEditorView: View {
         }
         .frame(minWidth: 900, minHeight: 620)
         .onAppear {
+            state.refreshNativeTilingConflict()
             screens = ScreenInfo.current()
             if model.selectedLayoutID == nil { model.selectedLayoutID = state.config.layouts.first?.id }
             if previewScreenID == nil { previewScreenID = screens.first?.id }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            state.refreshNativeTilingConflict()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = ScreenInfo.current()
@@ -251,6 +255,16 @@ struct LayoutEditorView: View {
                     ForEach(DragModifier.allCases, id: \.self) { Text($0.displayName).tag($0) }
                 }
                 .frame(maxWidth: 360)
+                if state.nativeTilingConflict {
+                    NativeTilingWarningBox(
+                        title: "O macOS também usa ⌥ ao arrastar janelas",
+                        message: "Com ⌥, o encaixe do sistema passa na frente das suas zonas. Desligue ‘Segurar ⌥ ao arrastar janelas para organizá-las’ nos Ajustes ou use outra tecla.",
+                        settingsButton: "Abrir Ajustes de Janelas",
+                        onOpenSettings: NativeTilingCheck.openSettings,
+                        onUseControl: { model.setDragModifier(.control) }
+                    )
+                    .frame(maxWidth: 360)
+                }
                 Toggle("Mostrar HUD ao usar atalhos", isOn: Binding(
                     get: { state.config.showShortcutHUD },
                     set: { model.setShowShortcutHUD($0) }
