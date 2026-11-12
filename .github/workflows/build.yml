@@ -31,7 +31,17 @@ jobs:
       - name: Compactar
         run: cd build && ditto -c -k --keepParent "Simple Window Arrange.app" SimpleWindowArrange.zip
 
+      # Mesmos scripts do workflow de release, para que o empacotamento não quebre sem ninguém ver.
+      - name: Empacotar como na release (.dmg e cask)
+        run: |
+          DMG="$(scripts/make-dmg.sh 0.0.0-ci)"
+          CASK="$(scripts/make-cask.sh 0.0.0-ci "$DMG" unsigned)"
+          ruby -c "$CASK"
+          grep -q 'app "Simple Window Arrange.app"' "$CASK"
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: SimpleWindowArrange
-          path: build/SimpleWindowArrange.zip
+          path: |
+            build/SimpleWindowArrange.zip
+            build/SimpleWindowArrange-0.0.0-ci.dmg

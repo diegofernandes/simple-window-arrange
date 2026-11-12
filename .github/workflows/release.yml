@@ -1,7 +1,13 @@
 name: Release
 
-# Roda ao criar uma tag vX.Y.Z. Assina com Developer ID, notariza, monta o .dmg e cria a
-# release no GitHub como rascunho. Os segredos ficam no environment "release" (docs/RELEASE.md).
+# Roda ao criar uma tag vX.Y.Z e cria a release no GitHub como rascunho, com o .dmg, o SHA-256
+# e o cask do Homebrew. Tem dois modos, escolhidos pela presença dos segredos do environment
+# "release" (docs/RELEASE.md):
+#   - assinado: Developer ID, notarização do app e do .dmg e conferência com o Gatekeeper;
+#   - sem assinatura (enquanto não há conta no Apple Developer Program): assinatura ad hoc,
+#     e as notas da release explicam como liberar o app no Gatekeeper.
+# Para exigir o modo assinado, crie a variável REQUIRE_SIGNING=true no environment "release":
+# com ela, segredos ausentes fazem a release falhar em vez de sair sem assinatura.
 # Este workflow nunca roda em pull_request: código de terceiros não chega perto dos segredos.
 on:
   push:
@@ -35,18 +41,36 @@ jobs:
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APP_BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
+      - name: Escolher o modo (assinado ou sem assinatura)
+        env:
+          HAS_P12: ${{ secrets.DEVELOPER_ID_P12_BASE64 != '' }}
+          HAS_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY != '' }}
+          HAS_NOTARY: ${{ secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
+          REQUIRE_SIGNING: ${{ vars.REQUIRE_SIGNING }}
+        run: |
+          if [[ "$HAS_P12" == "true" && "$HAS_IDENTITY" == "true" && "$HAS_NOTARY" == "true" ]]; then
+            echo "SIGNED=true" >> "$GITHUB_ENV"
+            echo "Modo: assinado e notarizado."
+          elif [[ "$HAS_P12" == "true" || "$HAS_IDENTITY" == "true" || "$HAS_NOTARY" == "true" ]]; then
+            echo "::error::Só parte dos segredos de assinatura existe. Complete-os ou apague todos (docs/RELEASE.md)."
+            exit 1
+          elif [[ "$REQUIRE_SIGNING" == "true" ]]; then
+            echo "::error::REQUIRE_SIGNING=true, mas os segredos de assinatura não existem (docs/RELEASE.md)."
+            exit 1
+          else
+            echo "SIGNED=false" >> "$GITHUB_ENV"
+            echo "::warning::Release sem assinatura da Apple (ad hoc). Veja docs/RELEASE.md."
+          fi
+
       - name: Testes (ZoneKit)
         run: swift test
 
       - name: Importar o certificado Developer ID
+        if: env.SIGNED == 'true'
         env:
           DEVELOPER_ID_P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
           DEVELOPER_ID_P12_PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
         run: |
-          if [[ -z "$DEVELOPER_ID_P12_BASE64" ]]; then
-            echo "::error::Segredos de assinatura ausentes. Veja docs/RELEASE.md."
-            exit 1
-          fi
           KEYCHAIN="$RUNNER_TEMP/release.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           CERT="$RUNNER_TEMP/developer-id.p12"
@@ -61,13 +85,15 @@ jobs:
 
       - name: Montar e assinar o app (universal)
         env:
-          CODESIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
+          # Vazio no modo sem assinatura: o build-app.sh assina ad hoc, com hardened runtime.
+          CODESIGN_IDENTITY: ${{ env.SIGNED == 'true' && secrets.DEVELOPER_ID_IDENTITY || '' }}
         run: UNIVERSAL=1 scripts/build-app.sh
 
       - name: Testes do app montado
         run: scripts/smoke-test.sh
 
       - name: Notarizar o app
+        if: env.SIGNED == 'true'
         env:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -78,39 +104,78 @@ jobs:
             --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
           xcrun stapler staple "build/Simple Window Arrange.app"
 
-      - name: Montar, assinar e notarizar o .dmg
+      - name: Montar o .dmg
+        run: echo "DMG=$(scripts/make-dmg.sh "$APP_VERSION")" >> "$GITHUB_ENV"
+
+      - name: Assinar e notarizar o .dmg
+        if: env.SIGNED == 'true'
         env:
           CODESIGN_IDENTITY: ${{ secrets.DEVELOPER_ID_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          STAGE="$RUNNER_TEMP/dmg"
-          DMG="build/SimpleWindowArrange-$APP_VERSION.dmg"
-          mkdir -p "$STAGE"
-          cp -R "build/Simple Window Arrange.app" "$STAGE/"
-          ln -s /Applications "$STAGE/Applications"
-          hdiutil create -volname "Simple Window Arrange" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
           codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$DMG"
           xcrun notarytool submit "$DMG" --wait \
             --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
           xcrun stapler staple "$DMG"
-          echo "DMG=$DMG" >> "$GITHUB_ENV"
 
       - name: Conferir com o Gatekeeper
+        if: env.SIGNED == 'true'
         run: |
           spctl --assess --type execute -vv "build/Simple Window Arrange.app"
           spctl --assess --type open --context context:primary-signature -vv "$DMG"
           xcrun stapler validate "$DMG"
 
+      - name: Conferir o app dentro do .dmg
+        run: |
+          MOUNT="$(mktemp -d)"
+          hdiutil attach "$DMG" -nobrowse -readonly -mountpoint "$MOUNT" >/dev/null
+          codesign --verify --strict --deep "$MOUNT/Simple Window Arrange.app"
+          codesign -dv "$MOUNT/Simple Window Arrange.app" 2>&1 | grep "flags=.*runtime"
+          hdiutil detach "$MOUNT" >/dev/null
+
+      - name: Checksum e cask do Homebrew
+        run: |
+          (cd build && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
+          MODE=$([[ "$SIGNED" == "true" ]] && echo signed || echo unsigned)
+          echo "CASK=$(scripts/make-cask.sh "$APP_VERSION" "$DMG" "$MODE")" >> "$GITHUB_ENV"
+
       - name: Criar a release como rascunho
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd build && shasum -a 256 "$(basename "$DMG")" > "$(basename "$DMG").sha256")
-          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" \
-            --draft --verify-tag --generate-notes --title "Simple Window Arrange $APP_VERSION"
+          NOTES="$RUNNER_TEMP/notes.md"
+          EXTRA_NOTES=()
+          if [[ "$SIGNED" != "true" ]]; then
+            EXTRA_NOTES=(--notes-file "$NOTES")
+            cat > "$NOTES" <<'NOTES'
+          > **Versão sem assinatura da Apple.** O app ainda não tem Developer ID, então o macOS bloqueia a primeira abertura.
+
+          **Como instalar**
+
+          1. Baixe o `.dmg` abaixo, abra e arraste o **Simple Window Arrange** para **Aplicativos**.
+          2. Abra o app. O macOS avisa que não pode verificá-lo: clique em **Concluído** (ou **OK**).
+          3. Vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso sobre o Simple Window Arrange e clique em **Abrir Mesmo Assim**. Confirme com a sua senha.
+
+          Pelo Terminal, o passo 3 equivale a:
+
+          ```sh
+          xattr -dr com.apple.quarantine "/Applications/Simple Window Arrange.app"
+          ```
+
+          Para conferir o download: `shasum -a 256 -c SimpleWindowArrange-*.dmg.sha256`
+
+          **Ao atualizar:** o macOS pode pedir de novo a permissão de Acessibilidade. Se o encaixe parar de funcionar, remova o app da lista em **Privacidade e Segurança → Acessibilidade** e adicione de novo.
+
+          ---
+
+          NOTES
+          fi
+          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" "$CASK" \
+            --draft --verify-tag --generate-notes "${EXTRA_NOTES[@]}" \
+            --title "Simple Window Arrange $APP_VERSION"
 
       - name: Apagar o keychain temporário
-        if: always()
+        if: always() && env.SIGNED == 'true'
         run: security delete-keychain "$RUNNER_TEMP/release.keychain-db" || true

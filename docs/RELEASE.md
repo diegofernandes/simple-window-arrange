@@ -1,14 +1,84 @@
 # Como publicar uma versão
 
-O workflow `.github/workflows/release.yml` faz tudo ao receber uma tag `vX.Y.Z`: testa, assina
-com Developer ID e hardened runtime, notariza o app e o `.dmg`, confere com o Gatekeeper e cria
-a release no GitHub **como rascunho**, com o `.dmg` e o SHA-256 dele.
+O workflow `.github/workflows/release.yml` roda ao receber uma tag `vX.Y.Z`: testa, monta o app
+universal com hardened runtime, gera o `.dmg` e cria a release no GitHub **como rascunho**, com
+três arquivos: o `.dmg`, o SHA-256 dele e o cask do Homebrew (`simple-window-arrange.rb`).
 
-> Este workflow ainda não rodou de verdade: ele depende dos segredos abaixo. A primeira
-> execução deve ser acompanhada, com uma tag de teste (por exemplo `v0.9.0`), e o rascunho
-> apagado depois.
+Ele tem dois modos, escolhidos sozinho pela presença dos segredos da Apple:
 
-## Preparação (uma vez)
+| | Sem assinatura (hoje) | Assinado (com o Apple Developer Program) |
+| --- | --- | --- |
+| Assinatura | ad hoc | Developer ID, com carimbo de tempo |
+| Notarização | não | app e `.dmg`, com o ticket grampeado |
+| Primeira abertura | o macOS bloqueia; o usuário libera em Privacidade e Segurança | abre direto |
+| Permissão de Acessibilidade | pode ser pedida de novo a cada atualização | continua valendo entre versões |
+| Notas da release | começam com as instruções de instalação | só as notas geradas |
+| Homebrew | só pelo tap próprio | tap próprio, e depois o Homebrew oficial |
+
+Se só parte dos segredos existir, o workflow falha em vez de escolher um modo.
+
+## A cada versão
+
+```sh
+git checkout main && git pull
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+1. Se o environment `release` pedir aprovação, aprove a execução em Actions. Vale configurar o
+   environment já agora, mesmo sem segredos (passo 4 da preparação abaixo): assim nenhuma
+   release sai sem você aprovar.
+2. Quando terminar, abra o rascunho em Releases, revise as notas e publique.
+3. Atualize o cask no tap (abaixo).
+
+A versão do app vem da tag e o número de build vem do número da execução do workflow, que
+sempre cresce. Não é preciso editar o `Info.plist`.
+
+Antes da primeira versão de verdade, vale testar com uma tag como `v0.9.0`: baixe o `.dmg` do
+rascunho num Mac, siga as instruções das notas, e apague o rascunho e a tag depois
+(`git push --delete origin v0.9.0`).
+
+## Homebrew
+
+O Homebrew oficial (`homebrew/cask`) não aceita apps sem assinatura e notarização. Até lá a
+distribuição é por um tap próprio, que é só um repositório chamado `homebrew-tap`:
+
+1. Uma vez: crie o repositório público `diegofernandes/homebrew-tap` com uma pasta `Casks/`.
+2. A cada versão publicada: copie o `simple-window-arrange.rb` da release para
+   `Casks/simple-window-arrange.rb` no tap e faça commit.
+
+Quem instala:
+
+```sh
+brew install --cask diegofernandes/tap/simple-window-arrange
+```
+
+No modo sem assinatura o cask mostra, ao instalar, como liberar o app no Gatekeeper. Ele não
+remove a quarentena sozinho: essa decisão fica com quem instala.
+
+## O que o usuário faz no modo sem assinatura
+
+As notas da release trazem estes passos, e o README também:
+
+1. Abrir o `.dmg` e arrastar o app para Aplicativos.
+2. Abrir o app; o macOS avisa que não pode verificá-lo.
+3. Ajustes do Sistema → Privacidade e Segurança → **Abrir Mesmo Assim** (ou
+   `xattr -dr com.apple.quarantine "/Applications/Simple Window Arrange.app"`).
+
+A assinatura ad hoc muda a cada build, e o macOS liga a permissão de Acessibilidade à
+assinatura. Por isso, a cada atualização, a pessoa pode precisar remover e adicionar o app de
+novo em Privacidade e Segurança → Acessibilidade. O Developer ID resolve isso.
+
+## Ligar a assinatura (quando houver a conta Apple)
+
+Nada no workflow precisa mudar: basta criar os segredos abaixo. A próxima tag sai assinada e
+notarizada. Depois disso, crie também a variável `REQUIRE_SIGNING` = `true` no environment
+`release`: com ela, se um segredo sumir, a release falha em vez de sair sem assinatura.
+
+> O modo assinado ainda não rodou de verdade. A primeira execução deve ser acompanhada, com uma
+> tag de teste, e o rascunho apagado depois.
+
+### Preparação (uma vez)
 
 1. **Conta no Apple Developer Program** (US$ 99 por ano).
 2. **Certificado "Developer ID Application"**: crie em developer.apple.com → Certificates, ou
@@ -33,20 +103,6 @@ a release no GitHub **como rascunho**, com o `.dmg` e o SHA-256 dele.
 
 Depois de criar os segredos, apague o `.p12` do disco ou guarde-o num gerenciador de senhas.
 Nunca coloque esses valores no repositório nem em segredos fora do environment `release`.
-
-## A cada versão
-
-```sh
-git checkout main && git pull
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-1. Aprove a execução em Actions (o environment pede).
-2. Quando terminar, abra o rascunho em Releases, revise as notas e publique.
-
-A versão do app vem da tag e o número de build vem do número da execução do workflow, que
-sempre cresce. Não é preciso editar o `Info.plist`.
 
 ## Se a notarização falhar
 

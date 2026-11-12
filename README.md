@@ -3,6 +3,27 @@
 App nativo para macOS que organiza janelas em **zonas** que você define, pensado para monitores
 grandes (ultrawide, 4K, 5K). Fica na barra de menus.
 
+## Instalar
+
+Baixe o `.dmg` da [última versão](https://github.com/diegofernandes/simple-window-arrange/releases/latest),
+abra e arraste o app para **Aplicativos**. Ou, pelo Homebrew:
+
+```sh
+brew install --cask diegofernandes/tap/simple-window-arrange
+```
+
+Por enquanto o app não é assinado pela Apple, então o macOS bloqueia a primeira abertura:
+
+1. Abra o app. O macOS avisa que não pode verificá-lo: clique em **Concluído** (ou **OK**).
+2. Vá em **Ajustes do Sistema → Privacidade e Segurança**, role até o aviso sobre o
+   Simple Window Arrange e clique em **Abrir Mesmo Assim**.
+
+Pelo Terminal, o passo 2 equivale a
+`xattr -dr com.apple.quarantine "/Applications/Simple Window Arrange.app"`.
+
+Ao atualizar, o macOS pode pedir de novo a permissão de Acessibilidade. Se o encaixe parar de
+funcionar, remova o app da lista em **Privacidade e Segurança → Acessibilidade** e adicione de novo.
+
 ## Como usar
 
 1. Abra o app. Ele pede permissão de **Acessibilidade** (Ajustes do Sistema → Privacidade e
@@ -59,7 +80,8 @@ open "build/Simple Window Arrange.app"
 > Num Xcode recém-instalado, `swift test` pode falhar com `SIGSEGV` dentro do XCTest. Rode
 > `sudo xcodebuild -runFirstLaunch` uma vez e tente de novo.
 
-Cada build do GitHub Actions também publica o `.app` compactado como artefato.
+Cada build do GitHub Actions também publica o `.app` compactado e o `.dmg` como artefatos.
+Para publicar uma versão, veja [docs/RELEASE.md](docs/RELEASE.md).
 
 > Como o app é assinado ad hoc, o macOS pode pedir a permissão de Acessibilidade novamente
 > depois de recompilar. Se o encaixe parar de funcionar, remova e adicione o app de novo na lista
