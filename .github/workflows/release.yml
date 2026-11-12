@@ -1,6 +1,7 @@
 name: Release
 
-# Roda ao criar uma tag vX.Y.Z e cria a release no GitHub como rascunho, com o .dmg, o SHA-256
+# Roda ao criar uma tag vX.Y.Z e cria a release no GitHub como rascunho (ou completa a que
+# já existe, se ela foi criada à mão), com o .dmg, o SHA-256
 # e o cask do Homebrew. Tem dois modos, escolhidos pela presença dos segredos do environment
 # "release" (docs/RELEASE.md):
 #   - assinado: Developer ID, notarização do app e do .dmg e conferência com o Gatekeeper;
@@ -172,9 +173,20 @@ jobs:
 
           NOTES
           fi
-          gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" "$CASK" \
-            --draft --verify-tag --generate-notes "${EXTRA_NOTES[@]}" \
-            --title "Simple Window Arrange $APP_VERSION"
+          # Se a release já foi criada à mão pela página do GitHub (o que também cria a tag),
+          # anexa os arquivos a ela em vez de criar um segundo rascunho com a mesma tag.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" "$CASK" --clobber
+            if [[ "$SIGNED" != "true" ]]; then
+              gh release view "$GITHUB_REF_NAME" --json body --jq .body >> "$NOTES"
+              gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
+            fi
+            echo "::notice::Arquivos anexados à release $GITHUB_REF_NAME que já existia."
+          else
+            gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" "$CASK" \
+              --draft --verify-tag --generate-notes "${EXTRA_NOTES[@]}" \
+              --title "Simple Window Arrange $APP_VERSION"
+          fi
 
       - name: Apagar o keychain temporário
         if: always() && env.SIGNED == 'true'

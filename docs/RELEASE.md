@@ -25,6 +25,10 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
+Também dá para criar a release pela página do GitHub (Releases → Draft a new release, com uma
+tag nova): o workflow roda do mesmo jeito e anexa o `.dmg`, o SHA-256 e o cask a essa release.
+Nesse caso, salve como rascunho e só publique quando os arquivos aparecerem.
+
 1. Se o environment `release` pedir aprovação, aprove a execução em Actions. Vale configurar o
    environment já agora, mesmo sem segredos (passo 4 da preparação abaixo): assim nenhuma
    release sai sem você aprovar.
