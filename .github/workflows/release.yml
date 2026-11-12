@@ -13,6 +13,14 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  # Também pelo botão "Run workflow" em Actions: cria a tag vX.Y.Z no commit atual da main e
+  # segue igual. Útil quando não dá para enviar a tag pelo terminal.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Versão no formato X.Y.Z (a tag vX.Y.Z é criada no commit atual da main)"
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -33,12 +41,30 @@ jobs:
           persist-credentials: false
 
       - name: Versão a partir da tag
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+              echo "::error::Rode pelo botão só a partir da main (recebido: $GITHUB_REF)."
+              exit 1
+            fi
+            TAG="v${INPUT_VERSION#v}"
+          else
+            TAG="$GITHUB_REF_NAME"
+          fi
+          VERSION="${TAG#v}"
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "::error::A tag precisa ter o formato vX.Y.Z (recebido: $GITHUB_REF_NAME)"
+            echo "::error::A tag precisa ter o formato vX.Y.Z (recebido: $TAG)"
             exit 1
           fi
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]] &&
+             gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::A tag $TAG já existe."
+            exit 1
+          fi
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "APP_VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APP_BUILD=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
 
@@ -142,6 +168,14 @@ jobs:
           MODE=$([[ "$SIGNED" == "true" ]] && echo signed || echo unsigned)
           echo "CASK=$(scripts/make-cask.sh "$APP_VERSION" "$DMG" "$MODE")" >> "$GITHUB_ENV"
 
+      - name: Criar a tag (só pelo botão)
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          echo "Tag $TAG criada em $GITHUB_SHA."
+
       - name: Criar a release como rascunho
         env:
           GH_TOKEN: ${{ github.token }}
@@ -175,15 +209,15 @@ jobs:
           fi
           # Se a release já foi criada à mão pela página do GitHub (o que também cria a tag),
           # anexa os arquivos a ela em vez de criar um segundo rascunho com a mesma tag.
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" "$CASK" --clobber
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$DMG" "$DMG.sha256" "$CASK" --clobber
             if [[ "$SIGNED" != "true" ]]; then
-              gh release view "$GITHUB_REF_NAME" --json body --jq .body >> "$NOTES"
-              gh release edit "$GITHUB_REF_NAME" --notes-file "$NOTES"
+              gh release view "$TAG" --json body --jq .body >> "$NOTES"
+              gh release edit "$TAG" --notes-file "$NOTES"
             fi
-            echo "::notice::Arquivos anexados à release $GITHUB_REF_NAME que já existia."
+            echo "::notice::Arquivos anexados à release $TAG que já existia."
           else
-            gh release create "$GITHUB_REF_NAME" "$DMG" "$DMG.sha256" "$CASK" \
+            gh release create "$TAG" "$DMG" "$DMG.sha256" "$CASK" \
               --draft --verify-tag --generate-notes "${EXTRA_NOTES[@]}" \
               --title "Simple Window Arrange $APP_VERSION"
           fi

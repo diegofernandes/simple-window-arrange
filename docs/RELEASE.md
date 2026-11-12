@@ -25,9 +25,12 @@ git tag v1.0.0
 git push origin v1.0.0
 ```
 
-Também dá para criar a release pela página do GitHub (Releases → Draft a new release, com uma
-tag nova): o workflow roda do mesmo jeito e anexa o `.dmg`, o SHA-256 e o cask a essa release.
-Nesse caso, salve como rascunho e só publique quando os arquivos aparecerem.
+Sem terminal, use o botão: Actions → **Release** → **Run workflow**, na main, com a versão
+(por exemplo `1.0.0`). O workflow cria a tag `v1.0.0` no commit atual da main e segue igual.
+
+Se a release for criada pela página do GitHub (Releases → Draft a new release, com uma tag nova),
+o workflow só roda quando ela é **publicada**, porque um rascunho não cria a tag. Ele então anexa
+o `.dmg`, o SHA-256 e o cask a essa release alguns minutos depois. Prefira o botão ou a tag.
 
 1. Se o environment `release` pedir aprovação, aprove a execução em Actions. Vale configurar o
    environment já agora, mesmo sem segredos (passo 4 da preparação abaixo): assim nenhuma
@@ -93,7 +96,7 @@ notarizada. Depois disso, crie também a variável `REQUIRE_SIGNING` = `true` no
 4. No GitHub, em **Settings → Environments**, crie o environment `release` com:
    - *Required reviewers*: você mesmo. Assim cada release pede a sua aprovação antes de os
      segredos serem usados.
-   - *Deployment branches and tags*: só tags `v*`.
+   - *Deployment branches and tags*: tags `v*` e a branch `main` (para o botão Run workflow).
 5. Dentro do environment `release`, crie os segredos:
 
 | Segredo | Valor |
