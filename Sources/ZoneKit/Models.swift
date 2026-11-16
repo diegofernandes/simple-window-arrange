@@ -145,6 +145,26 @@ public enum DragModifier: String, Codable, CaseIterable {
         case .shift: return "⇧ Shift"
         }
     }
+
+    /// Só o símbolo da tecla (ex.: "⌥"), para títulos e para a tecla da animação.
+    public var symbol: String {
+        switch self {
+        case .option: return "⌥"
+        case .control: return "⌃"
+        case .command: return "⌘"
+        case .shift: return "⇧"
+        }
+    }
+
+    /// Nome da tecla falado pelo VoiceOver.
+    public var spokenName: String {
+        switch self {
+        case .option: return "Option"
+        case .control: return "Control"
+        case .command: return "Command"
+        case .shift: return "Shift"
+        }
+    }
 }
 
 public struct AppConfig: Codable, Equatable {

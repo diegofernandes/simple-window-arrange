@@ -45,10 +45,13 @@ final class WelcomeModel: ObservableObject {
 
     func startPolling() {
         trusted = AXWindow.isTrusted
+        state.refreshNativeTilingConflict()
         timer?.invalidate()
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             let now = AXWindow.isTrusted
             if self?.trusted != now { self?.trusted = now }
+            // O aviso do passo 3 some sozinho quando a pessoa desliga a opção nos Ajustes.
+            self?.state.refreshNativeTilingConflict()
         }
     }
 

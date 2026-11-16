@@ -373,3 +373,37 @@ final class ConfigSafetyTests: XCTestCase {
         XCTAssertEqual(try siblings(of: store), ["config.json"])
     }
 }
+
+final class NativeTilingTests: XCTestCase {
+    func testOptionDragConflictsWhenSystemSettingIsOnOrMissing() {
+        XCTAssertTrue(NativeTiling.conflicts(dragModifier: .option, macOSMajorVersion: 15, optionAcceleratorSetting: nil))
+        XCTAssertTrue(NativeTiling.conflicts(dragModifier: .option, macOSMajorVersion: 27, optionAcceleratorSetting: true))
+    }
+
+    func testNoConflictWhenSystemSettingIsOff() {
+        XCTAssertFalse(NativeTiling.conflicts(dragModifier: .option, macOSMajorVersion: 27, optionAcceleratorSetting: false))
+    }
+
+    func testNoConflictBeforeMacOS15() {
+        XCTAssertFalse(NativeTiling.conflicts(dragModifier: .option, macOSMajorVersion: 14, optionAcceleratorSetting: nil))
+        XCTAssertFalse(NativeTiling.conflicts(dragModifier: .option, macOSMajorVersion: 13, optionAcceleratorSetting: true))
+    }
+
+    func testNoConflictWithOtherDragModifiers() {
+        for modifier in DragModifier.allCases where modifier != .option {
+            XCTAssertFalse(NativeTiling.conflicts(dragModifier: modifier, macOSMajorVersion: 27, optionAcceleratorSetting: nil))
+        }
+    }
+
+    func testFreshInstallStartsWithControlOnlyWhenOptionWouldConflict() {
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 27, optionAcceleratorSetting: nil), .control)
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 15, optionAcceleratorSetting: true), .control)
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 27, optionAcceleratorSetting: false), .option)
+        XCTAssertEqual(NativeTiling.initialDragModifier(macOSMajorVersion: 13, optionAcceleratorSetting: nil), .option)
+    }
+
+    func testDragModifierSymbols() {
+        XCTAssertEqual(DragModifier.option.symbol, "⌥")
+        XCTAssertEqual(DragModifier.control.symbol, "⌃")
+    }
+}
