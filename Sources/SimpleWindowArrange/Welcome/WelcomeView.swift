@@ -35,6 +35,10 @@ struct WelcomeView: View {
             if model.step == .permission {
                 WhyLink()
             }
+            if model.step == .tryIt {
+                Toggle("Abrir ao iniciar sessão", isOn: $model.openAtLogin)
+                    .controlSize(.regular)
+            }
             Spacer()
             switch model.step {
             case .permission:

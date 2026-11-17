@@ -25,6 +25,9 @@ final class WelcomeModel: ObservableObject {
     @Published var step: Step = .permission
     @Published var trusted = AXWindow.isTrusted
     @Published var selectedScreenKey: String?
+    /// Caixa "Abrir ao iniciar sessão" do passo 3. Marcada por padrão na primeira vez; ao rever as
+    /// boas-vindas, mostra o estado real. Só é aplicada ao clicar em "Começar".
+    @Published var openAtLogin: Bool
 
     var onClose: (() -> Void)?
     var onFinish: (() -> Void)?
@@ -36,6 +39,7 @@ final class WelcomeModel: ObservableObject {
     init(state: AppState, permissionOnly: Bool) {
         self.state = state
         self.permissionOnly = permissionOnly
+        openAtLogin = !state.config.hasCompletedOnboarding || LoginItem.isEnabled
         // As telas leem a configuração através deste modelo; repassa as mudanças dela para que
         // rótulos e miniaturas atualizem ao escolher um layout.
         stateChanges = state.objectWillChange.sink { [weak self] _ in
@@ -132,6 +136,7 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         model.onFinish = { [weak self] in
             guard let self else { return }
             self.finished = true
+            self.applyLoginItemChoice()
             self.model.state.config.hasCompletedOnboarding = true
             self.close()
             onFinish()
@@ -146,6 +151,13 @@ final class WelcomeWindowController: NSWindowController, NSWindowDelegate {
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
+    }
+
+    /// Fechar a janela antes de "Começar" não liga nada.
+    private func applyLoginItemChoice() {
+        if model.openAtLogin != LoginItem.isEnabled {
+            LoginItem.setEnabled(model.openAtLogin)
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
