@@ -66,7 +66,8 @@ struct LoginItemSetting: View {
                     .font(.system(size: 12))
                     .foregroundColor(failed ? .red : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if status == .blockedInSettings && !failed {
+                // A legenda de erro manda tentar nos Ajustes, então o botão aparece com ela também.
+                if status == .blockedInSettings || failed {
                     Button("Abrir Itens de Início", action: LoginItem.openSettings)
                         .controlSize(.small)
                         .padding(.top, 2)
