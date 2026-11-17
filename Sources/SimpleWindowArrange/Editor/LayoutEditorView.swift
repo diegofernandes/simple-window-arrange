@@ -239,6 +239,8 @@ struct LayoutEditorView: View {
             }
             VStack(alignment: .leading, spacing: 8) {
                 Text("Comportamento").font(.headline)
+                // Ajuste do sistema, e não da configuração: fica fora do ⌘Z.
+                LoginItemSetting()
                 HStack {
                     Text("Espaçamento: \(Int(state.config.gap)) pt")
                         .monospacedDigit()

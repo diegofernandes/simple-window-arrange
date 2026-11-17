@@ -126,6 +126,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(help)
 
         menu.addItem(.separator())
+        let loginItem = item("Abrir ao iniciar sessão", #selector(toggleLoginItem))
+        loginItem.state = LoginItem.isEnabled ? .on : .off
+        menu.addItem(loginItem)
+
+        menu.addItem(.separator())
         menu.addItem(item("Sair do Simple Window Arrange", #selector(quit), key: "q"))
     }
 
@@ -151,6 +156,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(item("Abrir Ajustes de Janelas…", #selector(openWindowSettings)))
         menu.addItem(item("Usar ⌃ Control para encaixar", #selector(useControlForDrag)))
+    }
+
+    /// Liga ou desliga o item de início. Se a pessoa o desligou em Itens de Início, o macOS não
+    /// deixa o app religar sozinho: marcar abre esses Ajustes. Numa falha, o menu só volta ao
+    /// estado real na próxima vez que abrir.
+    @objc private func toggleLoginItem() {
+        switch LoginItem.status {
+        case .enabled: LoginItem.setEnabled(false)
+        case .disabled: LoginItem.setEnabled(true)
+        case .blockedInSettings: LoginItem.openSettings()
+        }
     }
 
     @objc private func openWindowSettings() {

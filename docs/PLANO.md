@@ -73,7 +73,7 @@ Cada item é implementado depois que o design dele é aprovado.
 - Janela de ajustes dividida em Monitores / Layouts / Atalhos / Geral.
 - Atalhos configuráveis (gravar a combinação de teclas).
 - Miniaturas dos layouts no menu e na barra lateral.
-- Iniciar com o sistema (`SMAppService`).
+- ~~Iniciar com o sistema (`SMAppService`).~~ Adiantado: "Abrir ao iniciar sessão" no menu, no editor e nas boas-vindas.
 
 **Sai quando:** der para criar e ajustar um layout só com o mouse, sem apagar e redesenhar.
 

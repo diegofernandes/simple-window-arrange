@@ -52,6 +52,9 @@ funcionar, remova o app da lista em **Privacidade e Segurança → Acessibilidad
   zona, alinhada à borda externa dela, e nunca sai do monitor. Apps de tamanho fixo menores que a
   zona (como os Ajustes do Sistema) ficam centralizados nela.
 - Ajuste o **espaçamento** entre janelas e a **tecla** usada no arraste.
+- Marque **Abrir ao iniciar sessão** para o app abrir sozinho quando você entra no Mac (também no
+  menu da barra e no último passo das boas-vindas). O estado é o mesmo de Ajustes do Sistema →
+  Geral → Itens de Início.
 
 A configuração fica em `~/Library/Application Support/SimpleWindowArrange/config.json`.
 
