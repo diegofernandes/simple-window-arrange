@@ -1,0 +1,14 @@
+# O Dependabot abre PRs quando sai versão nova de uma action usada nos workflows.
+# As actions ficam fixadas por SHA (com a versão no comentário); o Dependabot atualiza os dois.
+# O projeto não tem dependências do SwiftPM, então só o ecossistema github-actions é verificado.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "CI"
