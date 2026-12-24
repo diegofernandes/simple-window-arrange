@@ -94,6 +94,7 @@ final class DragSnapController {
                 || abs(frame.height - candidate.initialFrame.height) > 1
             guard moved, !resized else { return }
             windowIsMoving = true
+            state.cancelPlacement(of: candidate.window)
         }
 
         guard let screen = Screens.screenUnderMouse, let layout = state.layout(for: screen) else {

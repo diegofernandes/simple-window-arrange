@@ -337,6 +337,16 @@ private struct TryItStep: View {
 
     private var key: DragModifier { model.state.config.dragModifier }
 
+    /// O que acontece ao segurar a tecla antes do clique depende da tecla.
+    private var tip: String {
+        let order = "Segure \(key.symbol) depois de começar a arrastar."
+        switch key {
+        case .option: return order + " Antes do clique, o macOS esconde o app."
+        case .control: return order + " Antes do clique, vira clique com o botão direito."
+        case .command, .shift: return order
+        }
+    }
+
     var body: some View {
         VStack(spacing: 12) {
             Text("Arraste uma janela e segure \(key.symbol)")
@@ -362,7 +372,7 @@ private struct TryItStep: View {
                 )
                 .frame(maxWidth: 520)
             } else {
-                Label("Segure \(key.symbol) depois de começar a arrastar. Antes do clique, o macOS esconde o app.",
+                Label(tip,
                       systemImage: "info.circle")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)

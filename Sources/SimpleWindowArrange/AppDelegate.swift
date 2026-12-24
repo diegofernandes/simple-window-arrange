@@ -64,6 +64,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    /// Abrir o app de novo (Finder, Spotlight, Dock) com ele já rodando mostra uma janela. É o
+    /// caminho de quem não vê o ícone na barra de menus, por exemplo atrás do notch.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if let welcome, welcome.window?.isVisible == true {
+            welcome.present()
+        } else if !state.config.hasCompletedOnboarding {
+            showWelcome(permissionOnly: false)
+        } else {
+            openEditor()
+        }
+        return false
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         dragSnap.stop()
         hotKeys.unregisterAll()

@@ -407,3 +407,95 @@ final class NativeTilingTests: XCTestCase {
         XCTAssertEqual(DragModifier.control.symbol, "⌃")
     }
 }
+
+final class LatestOperationTests: XCTestCase {
+    func testNewOperationReplacesThePreviousOneOfTheSameKey() {
+        var operations = LatestOperation<String>()
+        let first = operations.begin("safari")
+        let second = operations.begin("safari")
+        XCTAssertFalse(operations.isCurrent(first, for: "safari"))
+        XCTAssertTrue(operations.isCurrent(second, for: "safari"))
+    }
+
+    func testOperationsOfOtherKeysAreNotAffected() {
+        var operations = LatestOperation<String>()
+        let safari = operations.begin("safari")
+        let finder = operations.begin("finder")
+        operations.cancel("finder")
+        XCTAssertTrue(operations.isCurrent(safari, for: "safari"))
+        XCTAssertFalse(operations.isCurrent(finder, for: "finder"))
+    }
+
+    func testFinishingAnOldOperationKeepsTheNewOne() {
+        var operations = LatestOperation<String>()
+        let first = operations.begin("safari")
+        let second = operations.begin("safari")
+        operations.finish(first, for: "safari")
+        XCTAssertTrue(operations.isCurrent(second, for: "safari"))
+        operations.finish(second, for: "safari")
+        XCTAssertFalse(operations.isCurrent(second, for: "safari"))
+    }
+}
+
+final class ConfigMergeTests: XCTestCase {
+    private let zone = Zone(x: 0.2, y: 0.2, width: 0.4, height: 0.4)
+
+    func testWithoutOutsideChangesRevertsExactly() {
+        let before = AppConfig.default
+        var after = before
+        after.layouts.remove(at: 2)
+        after.gap = 20
+        after.screenAssignments["a"] = after.layouts[0].id
+        XCTAssertEqual(after.reverting(from: after, to: before), before)
+        XCTAssertEqual(before.reverting(from: before, to: after), after)
+    }
+
+    func testKeepsMonitorLayoutChosenOutsideTheEditor() {
+        let before = AppConfig.default
+        var after = before
+        after.layouts[0].zones.append(zone)
+        var current = after
+        current.screenAssignments["monitor"] = current.layouts[3].id
+        current.hasCompletedOnboarding = true
+
+        let undone = current.reverting(from: after, to: before)
+        XCTAssertEqual(undone.layouts, before.layouts)
+        XCTAssertEqual(undone.screenAssignments["monitor"], current.layouts[3].id)
+        XCTAssertTrue(undone.hasCompletedOnboarding)
+        XCTAssertEqual(undone.reverting(from: before, to: after), current)
+    }
+
+    func testLaterOutsideChangeToTheSameValueWins() {
+        let before = AppConfig.default
+        var after = before
+        after.screenAssignments["monitor"] = before.layouts[1].id
+        var current = after
+        current.screenAssignments["monitor"] = before.layouts[2].id
+        XCTAssertEqual(current.reverting(from: after, to: before), current)
+    }
+
+    func testLayoutAddedOutsideSurvivesUndo() {
+        let before = AppConfig.default
+        var after = before
+        let removed = after.layouts.remove(at: 1)
+        after.layouts[0].name = "Outro nome"
+        var current = after
+        let added = Layout(name: "Das boas-vindas", zones: [zone])
+        current.layouts.append(added)
+
+        let undone = current.reverting(from: after, to: before)
+        XCTAssertEqual(undone.layouts, before.layouts + [added])
+        XCTAssertEqual(undone.layouts[1].id, removed.id)
+        XCTAssertEqual(undone.reverting(from: before, to: after), current)
+    }
+
+    func testUndoingANewLayoutRemovesOnlyThatLayout() {
+        let before = AppConfig.default
+        var after = before
+        after.layouts.append(Layout(name: "Novo layout", zones: []))
+        var current = after
+        let added = Layout(name: "De fora", zones: [zone])
+        current.layouts.append(added)
+        XCTAssertEqual(current.reverting(from: after, to: before).layouts, before.layouts + [added])
+    }
+}

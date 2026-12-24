@@ -14,8 +14,9 @@ final class EditorUndoManager: UndoManager {
 }
 
 /// Estado do editor de layouts: seleção e histórico de desfazer.
-/// Cada passo guarda a configuração inteira (layouts, monitores, espaçamento, tecla) e a seleção
-/// de antes; desfazer restaura as duas. Toda mudança na configuração feita no editor é um passo. Grade, seleção e monitor de pré-visualização não entram
+/// Cada passo guarda a configuração (layouts, monitores, espaçamento, tecla) e a seleção de antes
+/// e de depois. Desfazer restaura a seleção e só os valores que o passo mudou: o que foi alterado
+/// fora do editor (barra de menus, boas-vindas) fica como está. Toda mudança na configuração feita no editor é um passo. Grade, seleção e monitor de pré-visualização não entram
 /// no histórico. O histórico é da janela e é apagado quando ela fecha.
 final class EditorModel: ObservableObject {
     let state: AppState
@@ -30,8 +31,22 @@ final class EditorModel: ObservableObject {
         var zoneID: UUID?
     }
 
+    /// Um passo do histórico: como estava antes e como ficou depois.
+    private struct Step {
+        var before: Snapshot
+        var after: Snapshot
+    }
+
+    /// Nome em edição: o layout, o nome original e a seleção de quando a digitação começou.
+    private struct PendingRename {
+        var layoutID: UUID
+        var name: String
+        var selectedLayoutID: UUID?
+        var selectedZoneID: UUID?
+    }
+
     /// Mudanças em andamento que viram um passo só no fim (nome do layout, arraste do espaçamento).
-    private var pendingRename: Snapshot?
+    private var pendingRename: PendingRename?
     private var pendingContinuous: Snapshot?
     private var observers: [NSObjectProtocol] = []
 
@@ -109,25 +124,24 @@ final class EditorModel: ObservableObject {
     @discardableResult
     private func commit(_ name: String, before: Snapshot) -> Bool {
         guard state.config != before.config else { return false }
-        register(before, name: name)
+        register(Step(before: before, after: snapshot()), name: name)
         return true
     }
 
-    private func register(_ snapshot: Snapshot, name: String) {
+    private func register(_ step: Step, name: String) {
         undoManager.registerUndo(withTarget: self) { model in
-            model.restore(snapshot, name: name)
+            model.revert(step, name: name)
         }
         undoManager.setActionName(name)
         objectWillChange.send()
     }
 
-    private func restore(_ snapshot: Snapshot, name: String) {
-        let current = self.snapshot()
-        state.config = snapshot.config
-        selectedLayoutID = snapshot.layoutID
-        selectedZoneID = snapshot.zoneID
+    private func revert(_ step: Step, name: String) {
+        state.config = state.config.reverting(from: step.after.config, to: step.before.config)
+        selectedLayoutID = step.before.layoutID
+        selectedZoneID = step.before.zoneID
         // Registrar durante o desfazer cria o passo de refazer (e vice-versa).
-        register(current, name: name)
+        register(Step(before: step.after, after: step.before), name: name)
     }
 
     /// Nome do layout: o passo começa na primeira letra digitada e termina ao sair do campo,
@@ -136,16 +150,29 @@ final class EditorModel: ObservableObject {
     func rename(layoutAt index: Int, to name: String) {
         guard state.config.layouts.indices.contains(index),
               state.config.layouts[index].name != name else { return }
-        if pendingRename == nil { pendingRename = snapshot() }
+        if pendingRename == nil {
+            let layout = state.config.layouts[index]
+            pendingRename = PendingRename(layoutID: layout.id, name: layout.name,
+                                          selectedLayoutID: selectedLayoutID, selectedZoneID: selectedZoneID)
+        }
         state.config.layouts[index].name = name
     }
 
     /// Fecha o nome em edição como um passo. Devolve se registrou algum passo.
     @discardableResult
     func finishRename() -> Bool {
-        guard let before = pendingRename else { return false }
+        guard let pending = pendingRename else { return false }
         pendingRename = nil
-        return commit("Renomear", before: before)
+        // O "antes" é a configuração atual só com o nome antigo: o que mudou fora do editor
+        // durante a digitação não entra no passo.
+        var before = Snapshot(config: state.config, layoutID: pending.selectedLayoutID, zoneID: pending.selectedZoneID)
+        guard let index = before.config.layouts.firstIndex(where: { $0.id == pending.layoutID }) else { return false }
+        before.config.layouts[index].name = pending.name
+        guard state.config != before.config else { return false }
+        // Refazer também seleciona o layout renomeado, mesmo que a seleção já tenha mudado.
+        let after = Snapshot(config: state.config, layoutID: pending.selectedLayoutID, zoneID: pending.selectedZoneID)
+        register(Step(before: before, after: after), name: "Renomear")
+        return true
     }
 
     /// Controles contínuos (o espaçamento): um passo por arraste.
