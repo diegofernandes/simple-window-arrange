@@ -83,34 +83,46 @@ final class AppState: ObservableObject {
                completion: ((_ placed: CGRect, _ target: CGRect) -> Void)? = nil) {
         let target = targetFrame(forNormalized: rect, on: screen)
         let bounds = Screens.axVisibleFrame(of: screen).insetBy(dx: config.gap, dy: config.gap)
+        // Um encaixe novo da mesma janela cancela a conferência do anterior, que senão puxaria a
+        // janela de volta para a zona antiga.
+        let token = placements.begin(window)
         window.setFrame(target)
 
         // Alguns apps aplicam o novo quadro de forma assíncrona, e logo depois de o app ser
         // ativado o sistema às vezes ainda limita o tamanho pela tela antiga. Confere algumas
         // vezes e reaplica enquanto não bater. Para quando bater, quando o app recusar ou na última
         // conferência. Só então ajusta a posição ao tamanho que o app de fato aceitou.
-        verify(window, target: target, bounds: bounds, attempt: 0, previous: nil, completion: completion)
+        verify(window, token: token, target: target, bounds: bounds, attempt: 0, previous: nil, completion: completion)
     }
+
+    /// Para de conferir o último encaixe da janela (ex.: a pessoa começou a arrastá-la de novo).
+    func cancelPlacement(of window: AXWindow) {
+        placements.cancel(window)
+    }
+
+    /// Encaixes ainda em conferência, por janela.
+    private var placements = LatestOperation<AXWindow>()
 
     /// Intervalos (em segundos) entre as conferências do quadro após encaixar.
     private static let verifyDelays: [TimeInterval] = [0.1, 0.15, 0.25, 0.4]
 
-    private func verify(_ window: AXWindow, target: CGRect, bounds: CGRect, attempt: Int, previous: CGRect?,
+    private func verify(_ window: AXWindow, token: Int, target: CGRect, bounds: CGRect, attempt: Int, previous: CGRect?,
                         completion: ((CGRect, CGRect) -> Void)?) {
         let delays = Self.verifyDelays
         DispatchQueue.main.asyncAfter(deadline: .now() + delays[attempt]) { [weak self] in
-            guard let self else { return }
+            guard let self, self.placements.isCurrent(token, for: window) else { return }
             let isLast = attempt == delays.count - 1
             guard let current = window.frame else {
                 // Leitura AX falhou: conta como uma tentativa. Na última, termina com o último
                 // quadro conhecido (ou com a zona), para o resultado (ex.: aviso de janela maior
                 // que a zona) não se perder.
                 if isLast {
+                    self.placements.finish(token, for: window)
                     let placed = previous.map { Self.fit(window, actual: $0, target: target, bounds: bounds) } ?? target
                     completion?(placed, target)
                 } else {
-                    self.verify(window, target: target, bounds: bounds, attempt: attempt + 1, previous: previous,
-                                completion: completion)
+                    self.verify(window, token: token, target: target, bounds: bounds, attempt: attempt + 1,
+                                previous: previous, completion: completion)
                 }
                 return
             }
@@ -122,13 +134,14 @@ final class AppState: ObservableObject {
             let atLeastTarget = current.width >= target.width - 1 && current.height >= target.height - 1
             let refused = unchanged && (atLeastTarget || attempt >= 2)
             if settled || refused || isLast {
+                self.placements.finish(token, for: window)
                 let placed = Self.fit(window, actual: current, target: target, bounds: bounds)
                 completion?(placed, target)
                 return
             }
             window.setFrame(target)
-            self.verify(window, target: target, bounds: bounds, attempt: attempt + 1, previous: current,
-                        completion: completion)
+            self.verify(window, token: token, target: target, bounds: bounds, attempt: attempt + 1,
+                        previous: current, completion: completion)
         }
     }
 

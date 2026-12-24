@@ -3,8 +3,12 @@ import ApplicationServices
 
 /// Envelope fino sobre um `AXUIElement` que representa uma janela de outro app.
 /// Todas as coordenadas seguem a Accessibility API: origem no canto superior esquerdo da tela principal.
-struct AXWindow {
+struct AXWindow: Hashable {
     let element: AXUIElement
+
+    // Dois `AXUIElement` obtidos em momentos diferentes para a mesma janela são iguais por `CFEqual`.
+    static func == (a: AXWindow, b: AXWindow) -> Bool { CFEqual(a.element, b.element) }
+    func hash(into hasher: inout Hasher) { hasher.combine(CFHash(element)) }
 
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
